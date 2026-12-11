@@ -213,7 +213,7 @@ describe('robots', () => {
     renderAt(<Board />);
 
     expect(robot('0')).toHaveStyle({ left: '150px', top: '200px' });
-    expect(robot('0').querySelector('img')).toHaveAttribute('src', '/robots/robot_0.png');
+    expect(robot('0').querySelector('img')).toHaveAttribute('src', '/robots/plow/robot_0.svg');
     expect(screen.getByAltText('You')).toBeInTheDocument();
     expect(screen.getByAltText('them')).toBeInTheDocument();
   });
@@ -258,20 +258,23 @@ describe('robots', () => {
     expect(robot('2')).toHaveAttribute('title', 'gone · unrepairable');
   });
 
-  it('marks a powered-down robot', async () => {
+  // The powered-down robot is a picture of its own, not an overlay on the running one.
+  it('draws a powered-down robot with its powered-down picture', async () => {
     await openBoard({ player: { powerState: GameLogic.OFF } });
 
     renderAt(<Board />);
 
-    expect(robot().querySelector('img.robot-off')).toHaveAttribute('src', '/Power_Off.png');
+    expect(robot().querySelectorAll('img')).toHaveLength(1);
+    expect(robot().querySelector('img')).toHaveAttribute('src', '/robots/plow/robot_0_off.svg');
   });
 
-  it('does not mark a robot that is running', async () => {
+  it('draws a running robot with its own picture', async () => {
     await openBoard();
 
     renderAt(<Board />);
 
-    expect(robot().querySelector('img.robot-off')).toBeNull();
+    expect(robot().querySelectorAll('img')).toHaveLength(1);
+    expect(robot().querySelector('img')).toHaveAttribute('src', '/robots/plow/robot_0.svg');
   });
 });
 
@@ -352,7 +355,7 @@ describe('respawn markers', () => {
 
     const marker = document.querySelector<HTMLElement>('.marker.m0')!;
     expect(marker).toHaveStyle({ left: '50px', top: '100px' });
-    expect(marker.querySelector('img')).toHaveAttribute('src', '/robots/marker_0.png');
+    expect(marker.querySelector('img')).toHaveAttribute('src', '/robots/marker_0.svg');
     expect(screen.getByAltText('respawn location ( You )')).toBeInTheDocument();
   });
 

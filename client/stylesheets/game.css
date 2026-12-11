@@ -118,6 +118,11 @@
       height: calc(var(--tile-size) * 0.8);
       margin-top: calc(var(--tile-size) * 0.1);
       margin-left: calc(var(--tile-size) * 0.1);
+      /* On the box, not the picture: the picture turns, and the light must stay top left. */
+      filter: drop-shadow(
+        calc(var(--tile-size) * 0.04) calc(var(--tile-size) * 0.07) calc(var(--tile-size) * 0.05)
+          rgb(0 0 0 / 0.55)
+      );
 
       img {
         width: calc(var(--tile-size) * 0.8);
@@ -182,14 +187,6 @@
       width: var(--tile-size);
       height: var(--tile-size);
       opacity: 0.7;
-    }
-
-    img.robot-off {
-      position: absolute;
-      top: calc(var(--tile-size) / 4);
-      left: calc(var(--tile-size) / 4);
-      width: 50%;
-      height: 50%;
     }
 
     .announce {

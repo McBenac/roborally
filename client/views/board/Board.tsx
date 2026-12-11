@@ -16,6 +16,7 @@ import type { Game } from '../../../collections/games.ts';
 import { Players } from '../../../collections/players.ts';
 import type { Player, PlayerDoc } from '../../../collections/players.ts';
 import { modalAlert } from '../../helper/modalDialogs.ts';
+import { markerSrc, robotSrc } from '../../lib/robotPictures.ts';
 import { useRouteParam } from '../useRouteParam.ts';
 import { ArrowRightCircle } from '../icons/ArrowRightCircle.tsx';
 import { CheckCircle } from '../icons/CheckCircle.tsx';
@@ -572,7 +573,8 @@ export function Board() {
               style={at(position(tileSize, player.start!.x, player.start!.y))}
             >
               <img
-                src={`/robots/marker_${player.robotId}.png`}
+                // Written with `start`, when the game starts.
+                src={markerSrc(player.robotId!)}
                 alt={`respawn location ( ${you(player)} )`}
                 draggable={false}
               />
@@ -590,15 +592,14 @@ export function Board() {
             title={robotTitle(player)}
             style={at(position(tileSize, player.position.x, player.position.y))}
           >
+            {/* Powered down is a picture of its own, so its symbol turns with the robot. */}
             <img
-              src={`/robots/robot_${player.robotId}.png`}
+              // Written when the game starts, or when a late seat is taken: before a robot is drawn.
+              src={robotSrc(player.robotId!, { off: player.isPoweredDown() })}
               alt={you(player)}
               style={{ transform: `rotate(${(player.direction ?? 0) * 90}deg)` }}
               draggable={false}
             />
-            {player.isPoweredDown() && (
-              <img src="/Power_Off.png" className="robot-off" alt="" draggable={false} />
-            )}
           </div>
         ))}
         {shooters.map((player, i) => (

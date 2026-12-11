@@ -9,6 +9,7 @@ import { GameState } from '../../../both/gamestate.ts';
 import type { Game } from '../../../collections/games.ts';
 import type { Player } from '../../../collections/players.ts';
 import { addUIData } from '../../lib/cardUI.ts';
+import { robotSrc } from '../../lib/robotPictures.ts';
 import { DismissButton } from '../game/DismissButton.tsx';
 import { Heart } from '../icons/Heart.tsx';
 import { Power } from '../icons/Power.tsx';
@@ -81,7 +82,8 @@ export function PlayerHeader({ player, own, checkpointCnt }: PlayerHeaderProps) 
         <span className="flex min-w-0 items-center gap-2.5">
           <img
             className="h-7 w-7 shrink-0"
-            src={`/robots/robot_${player.robotId}.png`}
+            // Written when the game starts, or when a late seat is taken: before a status row shows.
+            src={robotSrc(player.robotId!)}
             alt=""
             draggable={false}
           />

@@ -78,7 +78,7 @@ describe('PlayerStatus', () => {
   it('shows the robot, the lives and the damage', async () => {
     const { container } = await renderRow({ lives: 2, damage: 3 });
 
-    expect(container.querySelector('img')).toHaveAttribute('src', '/robots/robot_2.png');
+    expect(container.querySelector('img')).toHaveAttribute('src', '/robots/plow/robot_2.svg');
     // An `<img>` drags by default, which lifts a ghost image out of the window.
     expect(container.querySelector('img')).toHaveAttribute('draggable', 'false');
     expect(screen.getByRole('img', { name: '2 of 3 lives' })).toBeInTheDocument();

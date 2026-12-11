@@ -7,6 +7,7 @@ import { Highscores } from '../../../collections/highscores.ts';
 import { formatFullDate } from '../../helper/datehelper.ts';
 import { rankPlaces } from '../../lib/ranking.ts';
 import type { Medal } from '../../lib/ranking.ts';
+import { robotSrc } from '../../lib/robotPictures.ts';
 import { Crown } from '../icons/Crown.tsx';
 
 interface List {
@@ -65,21 +66,21 @@ const MEDALS: Record<
   { robot: string; size: number; name: string; count: string; step: string }
 > = {
   gold: {
-    robot: '/robots/robot_0.png',
+    robot: robotSrc(0),
     size: 120,
     name: 'text-xl font-bold',
     count: 'text-[40px] text-medal-gold',
     step: 'h-34 border-medal-gold bg-medal-gold/16 text-[56px] text-medal-gold',
   },
   silver: {
-    robot: '/robots/robot_4.png',
+    robot: robotSrc(4),
     size: 88,
     name: 'text-[17px] font-semibold',
     count: 'text-[28px] text-medal-silver',
     step: 'h-24 border-medal-silver bg-medal-silver/14 text-[44px] text-medal-silver',
   },
   bronze: {
-    robot: '/robots/robot_7.png',
+    robot: robotSrc(7),
     size: 88,
     name: 'text-[17px] font-semibold',
     count: 'text-[28px] text-medal-bronze',

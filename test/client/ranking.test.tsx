@@ -56,7 +56,11 @@ describe('Ranking', () => {
     const { container } = render(<Ranking />);
 
     const robots = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'));
-    expect(robots).toEqual(['/robots/robot_0.png', '/robots/robot_4.png', '/robots/robot_7.png']);
+    expect(robots).toEqual([
+      '/robots/plow/robot_0.svg',
+      '/robots/plow/robot_4.svg',
+      '/robots/plow/robot_7.svg',
+    ]);
     expect(container.querySelectorAll('[data-icon="crown"]')).toHaveLength(1);
   });
 
@@ -67,7 +71,11 @@ describe('Ranking', () => {
 
     expect(lists()).toEqual([['ann 5 wins 1', 'bob 5 wins 2', 'cal 3 wins 3'], ['4 dee 3 wins']]);
     const robots = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'));
-    expect(robots).toEqual(['/robots/robot_0.png', '/robots/robot_4.png', '/robots/robot_7.png']);
+    expect(robots).toEqual([
+      '/robots/plow/robot_0.svg',
+      '/robots/plow/robot_4.svg',
+      '/robots/plow/robot_7.svg',
+    ]);
     expect(container.querySelectorAll('[data-icon="crown"]')).toHaveLength(1);
   });
 

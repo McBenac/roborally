@@ -75,7 +75,7 @@ describe('SelectedBoard', () => {
   it('draws only the seats the game has, and every one again once the number goes up', async () => {
     const game = await openLobby({ max_player: 4 });
     const { container, rerender } = renderAt(<SelectedBoard />);
-    const starts = () => container.querySelectorAll('.selected-board img[src="/start.png"]');
+    const starts = () => container.querySelectorAll('.selected-board img[src="/start.svg"]');
 
     expect(starts()).toHaveLength(4);
 

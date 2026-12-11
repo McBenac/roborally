@@ -86,7 +86,7 @@ export function Card({ card, selected = false, timeLeft = 0, onClick }: CardProp
         </div>
       )}
       {card.locked && (
-        <img className="locked" src="/damage-token.png" width="50%" alt="" draggable={false} />
+        <img className="locked" src="/damage-token.svg" width="50%" alt="" draggable={false} />
       )}
     </div>
   );

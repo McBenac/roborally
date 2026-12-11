@@ -99,6 +99,27 @@
       line-height: 1;
     }
 
+    div.start-number {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: var(--tile-size);
+      height: var(--tile-size);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: calc(var(--tile-size) * 0.4);
+      line-height: 1;
+
+      /* Two boards seat more than nine; at full size two digits touch the pad's green rim. */
+      &.two-digit {
+        font-size: calc(var(--tile-size) * 0.3);
+      }
+    }
+
     .marker,
     .laser {
       position: absolute;

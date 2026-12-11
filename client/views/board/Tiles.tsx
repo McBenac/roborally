@@ -65,7 +65,11 @@ export function Tiles({ rows, showStart }: TilesProps) {
                 </div>
               ) : null}
               {showStart !== false && start > 0 && start <= showStart ? (
-                <img className="board-item" src="/start.png" draggable={false} />
+                <>
+                  <img className="board-item" src="/start.svg" draggable={false} />
+                  {/* HTML, not part of the picture: an SVG in an <img> cannot load the web font. */}
+                  <div className={`start-number${start > 9 ? ' two-digit' : ''}`}>{start}</div>
+                </>
               ) : null}
             </span>
           );

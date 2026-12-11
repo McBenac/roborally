@@ -99,7 +99,20 @@ describe('Tiles', () => {
 
     const { container } = render(<Tiles rows={row(first, ninth)} showStart={8} />);
 
-    expect(container.querySelectorAll('img[src="/start.png"]')).toHaveLength(1);
+    expect(container.querySelectorAll('img[src="/start.svg"]')).toHaveLength(1);
+  });
+
+  it('shows the number on a start square', () => {
+    const third = new Tile();
+    third.addStart(3);
+    const twelfth = new Tile();
+    twelfth.addStart(12);
+
+    const { container } = render(<Tiles rows={row(third, twelfth)} showStart={12} />);
+
+    const numbers = [...container.querySelectorAll('.start-number')];
+    expect(numbers.map((n) => n.textContent)).toEqual(['3', '12']);
+    expect(numbers.map((n) => n.classList.contains('two-digit'))).toEqual([false, true]);
   });
 
   it('draws no start square at all for a board in play', () => {
@@ -108,6 +121,7 @@ describe('Tiles', () => {
 
     const { container } = render(<Tiles rows={row(tile)} showStart={false} />);
 
-    expect(container.querySelector('img[src="/start.png"]')).not.toBeInTheDocument();
+    expect(container.querySelector('img[src="/start.svg"]')).not.toBeInTheDocument();
+    expect(container.querySelector('.start-number')).not.toBeInTheDocument();
   });
 });

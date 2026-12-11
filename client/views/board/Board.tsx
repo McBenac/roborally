@@ -178,6 +178,19 @@ function at(point: Point): { left: string; top: string } {
   return { left: `${point.x}px`, top: `${point.y}px` };
 }
 
+/** A shift as a transform keyframe. */
+function shift(point: Point): { transform: string } {
+  return { transform: `translate(${point.x}px, ${point.y}px)` };
+}
+
+/** The shift in a computed `transform`: "none", or `matrix(a, b, c, d, x, y)`. */
+function shiftOf(transform: string): Point {
+  const [, , , , x = 0, y = 0] = (/^matrix\((.*)\)$/.exec(transform)?.[1] ?? '')
+    .split(',')
+    .map(Number);
+  return { x, y };
+}
+
 /** What a beam is drawn from. `direction` and `shotDistance` are set on every robot in play. */
 export interface Shooter {
   position: PlayerDoc['position'];
@@ -423,11 +436,13 @@ export function Board() {
     };
   }, [columns, rows, showBoard]);
 
-  // The robot glide. A robot whose tile changed since the last render animates from where
-  // it is visible to its new inline position. When a glide is still in flight — the
-  // server writes a "move 3" as three updates within milliseconds — the visible position
-  // is read off the running animation, so the three play as one continuous glide rather
-  // than three that cancel each other. Without one, the start is the previous tile.
+  // The robot glide. A robot whose tile changed since the last render stands on its new tile
+  // at once, and a transform carries it there from where it was visible. A transform, not
+  // left/top: Safari does not repaint the box's drop-shadow while left/top animate, so every
+  // robot jumped (2026-12-11); the box's `will-change` in game.css keeps it from a ghost. When a glide is still in flight — the server writes a "move 3"
+  // as three updates within milliseconds — the visible position is the previous tile plus the
+  // running shift, so the three play as one continuous glide rather than three that cancel
+  // each other. Without one, the start is the previous tile.
   useLayoutEffect(() => {
     if (!showBoard) return;
     for (const player of players) {
@@ -441,16 +456,16 @@ export function Board() {
       const target = position(tileSize, x, y);
       let start = position(tileSize, previous.x, previous.y);
       if (el.getAnimations().length > 0) {
-        const computed = getComputedStyle(el);
-        const left = parseFloat(computed.left);
-        const top = parseFloat(computed.top);
-        start = { x: Number.isNaN(left) ? start.x : left, y: Number.isNaN(top) ? start.y : top };
+        const inFlight = shiftOf(getComputedStyle(el).transform);
+        start = { x: start.x + inFlight.x, y: start.y + inFlight.y };
       }
       el.getAnimations().forEach((animation) => animation.cancel());
       const tilesTraveled =
         Math.max(Math.abs(target.x - start.x), Math.abs(target.y - start.y)) /
         Math.max(tileSize, 1);
-      el.animate([at(start), at(target)], { duration: tilesTraveled * GameLogic.MS_PER_TILE });
+      el.animate([shift({ x: start.x - target.x, y: start.y - target.y }), shift({ x: 0, y: 0 })], {
+        duration: tilesTraveled * GameLogic.MS_PER_TILE,
+      });
     }
   });
 

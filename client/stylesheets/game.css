@@ -144,6 +144,8 @@
         calc(var(--tile-size) * 0.04) calc(var(--tile-size) * 0.07) calc(var(--tile-size) * 0.05)
           rgb(0 0 0 / 0.55)
       );
+      /* A layer of its own: painted into the board, Safari left a ghost behind a gliding robot. */
+      will-change: transform;
 
       img {
         width: calc(var(--tile-size) * 0.8);

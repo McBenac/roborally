@@ -295,12 +295,10 @@ describe('the glide', () => {
     rerender(<Board />);
 
     expect(animate).toHaveBeenCalledTimes(1);
+    // The robot stands on its new tile at once; the transform carries it there.
     expect(animate).toHaveBeenCalledWith(
       robot(),
-      [
-        { left: '0px', top: '0px' },
-        { left: '150px', top: '0px' },
-      ],
+      [{ transform: 'translate(-150px, 0px)' }, { transform: 'translate(0px, 0px)' }],
       { duration: 3 * GameLogic.MS_PER_TILE }
     );
     expect(robot().style.left).toBe('150px');
@@ -312,14 +310,11 @@ describe('the glide', () => {
 
     await Players.updateAsync(player._id, { $set: { position: { x: 1, y: 0 } } });
     rerender(<Board />);
-    // Midway through the first glide, at 25px, as the browser would report it.
+    // Midway through the first glide: the box stands at 50px, shifted back 25px to 25px.
     const cancel = vi.fn();
     inFlight.set(robot(), [{ cancel } as unknown as Animation]);
-    robot().style.left = '25px';
-    Object.defineProperty(robot(), 'ownerDocument', { value: document });
     vi.spyOn(window, 'getComputedStyle').mockReturnValue({
-      left: '25px',
-      top: '0px',
+      transform: 'matrix(1, 0, 0, 1, -25, 0)',
     } as CSSStyleDeclaration);
 
     await Players.updateAsync(player._id, { $set: { position: { x: 3, y: 0 } } });
@@ -328,10 +323,7 @@ describe('the glide', () => {
     expect(cancel).toHaveBeenCalled();
     expect(animate).toHaveBeenLastCalledWith(
       robot(),
-      [
-        { left: '25px', top: '0px' },
-        { left: '150px', top: '0px' },
-      ],
+      [{ transform: 'translate(-125px, 0px)' }, { transform: 'translate(0px, 0px)' }],
       { duration: 2.5 * GameLogic.MS_PER_TILE }
     );
   });

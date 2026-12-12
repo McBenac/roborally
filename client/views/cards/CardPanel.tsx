@@ -96,12 +96,12 @@ function phaseLabel(game: Game, player: Player | undefined, userId: string | nul
         case GameState.PLAY_PHASE.REVEAL_CARDS:
           return 'Revealing cards';
         case GameState.PLAY_PHASE.MOVE_BOTS:
-          return 'Moving bots';
+          return 'Move bots';
         case GameState.PLAY_PHASE.MOVE_BOARD:
           // Not the template's "Moving board elements": two lines shook the column every register.
-          return 'Moving board';
+          return 'Move board';
         case GameState.PLAY_PHASE.LASERS:
-          return 'Shooting lasers';
+          return 'Fire lasers';
         case GameState.PLAY_PHASE.CHECKPOINTS:
           return 'Checkpoints';
         case GameState.PLAY_PHASE.REPAIRS:

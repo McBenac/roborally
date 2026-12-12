@@ -34,10 +34,11 @@ const CHIP =
   'flex h-[30px] items-center justify-center gap-[0.45em] rounded-card font-semibold tracking-[.04em] whitespace-nowrap uppercase';
 // The label may not wrap, so the font is sized from the strip's own width (`@container`
 // on it) and capped at the 12px it reads at when there is room. The rate is what the
-// longest label of that set fits in a quarter column: SHOOTING LASERS is 11.1em with its
-// icon, MOVE BOARD 8.3em. Both rows of a set share a rate, so the two lines match.
-const CHIP_TEXT = 'text-[length:min(0.75rem,2.1cqi)]';
-const CHIP_TEXT_SHORT = 'text-[length:min(0.75rem,2.8cqi)]';
+// longest label of that set fits in its column: CHECKPOINTS is 8.9em with its icon in a
+// quarter, REGISTER 5 7.4em in a fifth, CHECKS 5.8em. Both rows of a set share a rate, so
+// the two lines match.
+const CHIP_TEXT = 'text-[length:min(0.75rem,2.5cqi)]';
+const CHIP_TEXT_SHORT = 'text-[length:min(0.75rem,4cqi)]';
 // Sized in `em` so the icon shrinks with the label it sits next to.
 const CHIP_ICON = 'size-[1.15em] shrink-0';
 // Each state carries the whole of its own colour, so no two utilities for one property
@@ -52,10 +53,10 @@ const WINNER_BAR =
 
 /**
  * The board width under which the chips read their short labels. The full ones need a
- * 544px strip to stay at 12px, and shrinking them to 8px to keep SHOOTING LASERS whole
- * was worse than abbreviating it.
+ * 458px strip inside its padding to stay at 12px; under that, abbreviating reads better
+ * than shrinking them.
  */
-const SHORT_CHIP_WIDTH = 556;
+const SHORT_CHIP_WIDTH = 470;
 /** The tile size before the board has been measured, and when there is nothing to measure. */
 const DEFAULT_TILE_SIZE = 50;
 /** How far in from the robot's facing edge a beam starts. */
@@ -114,9 +115,9 @@ export function registerChips(game: Game): Chip[] {
 }
 
 const PLAY_PHASE_NAMES: [phase: string, name: string, short: string][] = [
-  [GameState.PLAY_PHASE.MOVE_BOTS, 'moving bots', 'move bots'],
-  [GameState.PLAY_PHASE.MOVE_BOARD, 'moving board', 'move board'],
-  [GameState.PLAY_PHASE.LASERS, 'shooting lasers', 'lasers'],
+  [GameState.PLAY_PHASE.MOVE_BOTS, 'move bots', 'bots'],
+  [GameState.PLAY_PHASE.MOVE_BOARD, 'move board', 'board'],
+  [GameState.PLAY_PHASE.LASERS, 'fire lasers', 'lasers'],
   [GameState.PLAY_PHASE.CHECKPOINTS, 'checkpoints', 'checks'],
 ];
 

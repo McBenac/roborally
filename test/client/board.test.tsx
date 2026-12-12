@@ -570,8 +570,8 @@ describe('the announce strip', () => {
     const { game } = await openBoard({
       game: { announce: true, playPhaseCount: 3, playPhase: GameState.PLAY_PHASE.LASERS },
     });
-    // 12 tiles at 40px is a 480px strip, under the 556px the full labels need.
-    boardWidth = game.board().width * 40;
+    // 12 tiles at 36px is a 432px strip, under the 470px the full labels need.
+    boardWidth = game.board().width * 36;
 
     renderAt(<Board />);
 
@@ -583,8 +583,8 @@ describe('the announce strip', () => {
       'reg 5',
     ]);
     expect(chips('Play phases').map((chip) => chip.name)).toEqual([
-      'move bots',
-      'move board',
+      'bots',
+      'board',
       'lasers',
       'checks',
     ]);
@@ -598,9 +598,9 @@ describe('the announce strip', () => {
     renderAt(<Board />);
 
     expect(chips('Play phases').map((chip) => [chip.name, chip.state])).toEqual([
-      ['moving bots', 'done'],
-      ['moving board', 'done'],
-      ['shooting lasers', 'active'],
+      ['move bots', 'done'],
+      ['move board', 'done'],
+      ['fire lasers', 'active'],
       ['checkpoints', 'pending'],
     ]);
   });

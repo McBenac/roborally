@@ -136,7 +136,8 @@
     img.locked {
       position: absolute;
       top: 0;
-      left: 0;
+      /* The token's drawing leaves room above it; this gives it the same room on the left. */
+      left: 4.5%;
     }
 
     &.chosen {

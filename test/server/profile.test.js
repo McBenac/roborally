@@ -1,7 +1,7 @@
 // A user's own Edit profile: `updateProfile`. The username follows the one rule; a new email
 // asks for the password, the allowlist, a free address, no admin's way off ADMIN_EMAILS and,
-// under VERIFY_EMAILS, a verification email.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// under VERIFY_EMAILS, a verification email. Then `setRobotShape`, the robot shape beside it.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../helpers/server.js';
 import {
   accountsHooks,
@@ -12,8 +12,10 @@ import {
   runStartup,
   setSettings,
 } from '../setup.js';
+import { Chat } from '../../collections/chat.ts';
 import { Games } from '../../collections/games.ts';
 import { Highscores } from '../../collections/highscores.ts';
+import { Players } from '../../collections/players.ts';
 import { buildHighscores } from '../../server/highscores.ts';
 
 const update = (fields) =>
@@ -207,5 +209,79 @@ describe('updateProfile — under VERIFY_EMAILS', () => {
   it('sends nothing for a rename alone', async () => {
     expect(await update({ name: 'Benjamin' })).toEqual({ verificationSent: false });
     expect(accountsHooks().verificationEmails).toEqual([]);
+  });
+});
+
+// A user's own robot shape, kept on the account beside the username. No password, and no
+// write anywhere else: every robot reads its player's shape live from the account.
+describe('setRobotShape', () => {
+  const setShape = (shape) => Meteor.callAsync('setRobotShape', { shape });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('refuses an anonymous caller', async () => {
+    logout();
+    await expect(setShape('dart')).rejects.toMatchObject({ error: 401 });
+    expect((await stored('ben')).profile).toEqual({ name: 'ben' });
+  });
+
+  it.each(['tank', 'Dart', ' dart', 'robots/dart'])(
+    'refuses a shape not on the list (%j), keeping the one stored',
+    async (shape) => {
+      await setShape('drop');
+
+      await expect(setShape(shape)).rejects.toMatchObject({
+        error: 400,
+        reason: 'Unknown robot shape.',
+      });
+      expect((await stored('ben')).profile.robotShape).toBe('drop');
+    }
+  );
+
+  it('refuses a shape that is not a string', async () => {
+    await expect(setShape(null)).rejects.toMatchObject({ error: 400 });
+    expect((await stored('ben')).profile).toEqual({ name: 'ben' });
+  });
+
+  it('sets a shape, changes it, and clears it with an empty string', async () => {
+    await setShape('dart');
+    expect((await stored('ben')).profile).toEqual({ name: 'ben', robotShape: 'dart' });
+
+    await setShape('rover');
+    expect((await stored('ben')).profile).toEqual({ name: 'ben', robotShape: 'rover' });
+
+    await setShape('');
+    expect((await stored('ben')).profile).toEqual({ name: 'ben' });
+  });
+
+  it('clears a preference that was never set without an error', async () => {
+    await setShape('');
+    expect((await stored('ben')).profile).toEqual({ name: 'ben' });
+  });
+
+  it('asks for no password and changes nothing but the shape on the account', async () => {
+    const before = await stored('ben');
+    const ann = await stored('ann');
+
+    await setShape('plow');
+
+    expect(await stored('ben')).toEqual({
+      ...before,
+      profile: { ...before.profile, robotShape: 'plow' },
+    });
+    expect(await stored('ann')).toEqual(ann);
+  });
+
+  it('writes no seat, game or chat line', async () => {
+    const gameId = await Games.insertAsync({ userId: 'ben', started: true });
+    await Players.insertAsync({ gameId, userId: 'ben', name: 'ben', robotId: '0' });
+    const players = vi.spyOn(Players, 'updateAsync');
+    const games = vi.spyOn(Games, 'updateAsync');
+
+    await setShape('dart');
+
+    expect(players).not.toHaveBeenCalled();
+    expect(games).not.toHaveBeenCalled();
+    expect(await Players.findOneAsync({ gameId })).not.toHaveProperty('robotShape');
+    expect(await Chat.find({}).countAsync()).toBe(0);
   });
 });

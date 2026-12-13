@@ -6,6 +6,7 @@ import { isRoundSeconds } from '../clock.ts';
 import { gameNameProblem } from '../gameName.ts';
 import { GameState } from '../gamestate.ts';
 import { getUsername } from '../permissions.ts';
+import { isRobotShape, ROBOT_SHAPE_NAMES } from '../robotShapes.ts';
 import type { Doc } from '../schemas/infer.ts';
 import { checkArgsWith, schemas } from '../schemas/methods.ts';
 import { freeSeats, openSeats, seatLimit } from '../seats.ts';
@@ -25,7 +26,7 @@ import { newCardsDoc, newPlayerDoc, Players, type Player } from '../../collectio
 // has started and answering that, the owner's removal of a player, and the two halves of a
 // respawn.
 //
-// All fifteen take the app-wide `serverOnly: true` from ./config.ts — no stub is registered
+// All sixteen take the app-wide `serverOnly: true` from ./config.ts — no stub is registered
 // and no body runs in the browser. They live under `both/` anyway so the view modules can
 // import the functions instead of naming a method by string; the whole gain of jam:method
 // is that a typo is a build error rather than a 404 at click time.
@@ -484,6 +485,38 @@ export const setJoinRequests = createMethod({
     await Games.updateAsync(game._id, { $set: { joinRequestsClosed: closed } });
     const author = getUsername(user);
     await game.chatAsync(`${author} ${closed ? 'disabled' : 'allowed'} join requests`);
+  },
+});
+
+// One robot shape for every player, or '' to let each player's own preference stand. Lobby
+// only, in the shape of setJoinRequests, so the field is set before any segment snapshot.
+export const setGameRobotShape = createMethod({
+  name: 'setGameRobotShape',
+  validate: checkArgsWith(schemas.setGameRobotShape),
+  async run({ gameId, shape }: Doc<typeof schemas.setGameRobotShape>) {
+    // Logged in, as in createGame above.
+    const user = (await Meteor.userAsync())!;
+    const game = await Games.findOneAsync(gameId);
+    if (!game) throw new Meteor.Error(404, 'Game id not found!');
+
+    if (game.userId !== user._id) {
+      throw new Meteor.Error(403, 'Only the owner can change the game options.');
+    }
+    if (game.started) throw new Meteor.Error(409, 'Game already started.');
+    if (shape !== '' && !isRobotShape(shape)) {
+      throw new Meteor.Error(400, 'Unknown robot shape.');
+    }
+    // Absent is "players choose".
+    if ((game.robotShape ?? '') === shape) return;
+
+    const author = getUsername(user);
+    if (shape === '') {
+      await Games.updateAsync(game._id, { $unset: { robotShape: '' } });
+      await game.chatAsync(`${author} let the players choose their robots`);
+    } else {
+      await Games.updateAsync(game._id, { $set: { robotShape: shape } });
+      await game.chatAsync(`${author} set every robot to ${ROBOT_SHAPE_NAMES[shape]}`);
+    }
   },
 });
 

@@ -76,8 +76,10 @@ describe('method registration', () => {
       'selectCard',
       'selectRespawnDirection',
       'selectRespawnPosition',
+      'setGameRobotShape',
       'setJoinRequests',
       'setMaxPlayers',
+      'setRobotShape',
       'setTimedRounds',
       'startGame',
       'togglePowerDown',
@@ -1325,6 +1327,140 @@ describe('setJoinRequests', () => {
       reason: 'Join requests are disabled.',
     });
     expect(await JoinRequests.find({ gameId }).countAsync()).toBe(0);
+  });
+});
+
+describe('setGameRobotShape', () => {
+  async function lobby(overrides = {}) {
+    const owner = await loginAs({ _id: 'olga', profile: { name: 'olga' } });
+    return Games.insertAsync({
+      boardName: 'default',
+      userId: owner._id,
+      started: false,
+      ...overrides,
+    });
+  }
+  const stored = async (gameId) => {
+    const game = await Games.findOneAsync(gameId);
+    return 'robotShape' in game ? game.robotShape : 'absent';
+  };
+
+  it('refuses an anonymous caller and an unknown game', async () => {
+    const gameId = await lobby();
+
+    logout();
+    await expect(call('setGameRobotShape', { gameId, shape: 'dart' })).rejects.toMatchObject({
+      error: 401,
+    });
+    await loginAs();
+    await expect(
+      call('setGameRobotShape', { gameId: 'nope', shape: 'dart' })
+    ).rejects.toMatchObject({ error: 404, reason: 'Game id not found!' });
+    expect(await stored(gameId)).toBe('absent');
+  });
+
+  it('refuses a caller who does not own the game, and a game already started', async () => {
+    const gameId = await lobby();
+    const started = await lobby({ started: true });
+
+    await loginAs();
+    await expect(call('setGameRobotShape', { gameId, shape: 'dart' })).rejects.toMatchObject({
+      error: 403,
+      reason: 'Only the owner can change the game options.',
+    });
+
+    await loginAs('olga');
+    await expect(
+      call('setGameRobotShape', { gameId: started, shape: 'dart' })
+    ).rejects.toMatchObject({ error: 409, reason: 'Game already started.' });
+    expect(await stored(gameId)).toBe('absent');
+    expect(await stored(started)).toBe('absent');
+    expect(await messages()).toEqual([]);
+  });
+
+  // The client picks a picture folder from the list, so nothing else may be stored.
+  it.each(['tank', 'Dart', ' dart', 'robots/dart', 'players choose'])(
+    'refuses a shape not on the list (%j), writing nothing',
+    async (shape) => {
+      const gameId = await lobby({ robotShape: 'rover' });
+
+      await expect(call('setGameRobotShape', { gameId, shape })).rejects.toMatchObject({
+        error: 400,
+        reason: 'Unknown robot shape.',
+      });
+      expect(await stored(gameId)).toBe('rover');
+      expect(await messages()).toEqual([]);
+    }
+  );
+
+  it('refuses a shape that is not a string', async () => {
+    const gameId = await lobby();
+
+    await expect(call('setGameRobotShape', { gameId, shape: null })).rejects.toMatchObject({
+      error: 400,
+    });
+    expect(await stored(gameId)).toBe('absent');
+  });
+
+  it('checks the owner and the start before the shape', async () => {
+    const gameId = await lobby();
+    const started = await lobby({ started: true });
+
+    await expect(
+      call('setGameRobotShape', { gameId: started, shape: 'tank' })
+    ).rejects.toMatchObject({ error: 409 });
+    await loginAs();
+    await expect(call('setGameRobotShape', { gameId, shape: 'tank' })).rejects.toMatchObject({
+      error: 403,
+    });
+  });
+
+  it('sets a shape, changes it, and lets the players choose again, a chat line each', async () => {
+    const gameId = await lobby();
+
+    await call('setGameRobotShape', { gameId, shape: 'dart' });
+    expect(await stored(gameId)).toBe('dart');
+
+    await call('setGameRobotShape', { gameId, shape: 'rover' });
+    expect(await stored(gameId)).toBe('rover');
+
+    // '' is "players choose", which is the field absent.
+    await call('setGameRobotShape', { gameId, shape: '' });
+    expect(await stored(gameId)).toBe('absent');
+
+    expect(await messages(gameId)).toEqual([
+      'olga set every robot to Dart',
+      'olga set every robot to Rover',
+      'olga let the players choose their robots',
+    ]);
+  });
+
+  it.each([
+    ['plow', 'Plow'],
+    ['dart', 'Dart'],
+    ['drop', 'Drop'],
+    ['rover', 'Rover'],
+  ])('names %s by its display name', async (shape, name) => {
+    const gameId = await lobby();
+
+    await call('setGameRobotShape', { gameId, shape });
+
+    expect(await stored(gameId)).toBe(shape);
+    expect(await messages(gameId)).toEqual([`olga set every robot to ${name}`]);
+  });
+
+  // Absent is "players choose", so choosing it for a game without the field changes nothing.
+  it.each([
+    [{}, ''],
+    [{ robotShape: 'drop' }, 'drop'],
+  ])('writes nothing and says nothing when it is already so (%o)', async (overrides, shape) => {
+    const gameId = await lobby(overrides);
+    const update = vi.spyOn(Games, 'updateAsync');
+
+    await call('setGameRobotShape', { gameId, shape });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(await messages(gameId)).toEqual([]);
   });
 });
 

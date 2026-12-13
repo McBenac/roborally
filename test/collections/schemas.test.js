@@ -74,6 +74,7 @@ const EXPECTED = {
       'joinRequestsClosed',
       'ranked',
       'resumeAttempts',
+      'robotShape',
       'seatCap',
       'segmentSnapshot',
       'timer',

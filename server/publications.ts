@@ -38,17 +38,32 @@ Meteor.publish('onlineUsers', function () {
 
   return Meteor.users.find(
     { 'status.online': true },
-    { fields: { 'profile.name': 1, 'status.online': 1, 'status.idle': 1 } }
+    {
+      fields: {
+        'profile.name': 1,
+        // In `userNames` too, and it has to be both: Meteor merges two publications per
+        // top-level field, so a `profile` without the shape from either one could win.
+        'profile.robotShape': 1,
+        'status.online': 1,
+        'status.idle': 1,
+      },
+    }
   );
 });
 
-// Every account's username and nothing else, for `<UserName>`: a row stores the name it was
-// written under, and this is how a renamed or deleted account shows as it is now. To
-// signed-in users only, as `onlineUsers`; the projection keeps the rest of each account here.
+// Every account's username and robot shape and nothing else, for `<UserName>` and the robots
+// on the board: a row stores the name it was written under, and this is how a renamed or
+// deleted account shows as it is now. To signed-in users only, as `onlineUsers`; the
+// projection keeps the rest of each account here.
 Meteor.publish('userNames', function () {
   if (!this.userId) return this.ready();
 
-  return Meteor.users.find({}, { fields: { 'profile.name': 1 } });
+  return Meteor.users.find(
+    {},
+    // The shape is in `onlineUsers` too, and it has to be both: Meteor merges two publications
+    // per top-level field, so a `profile` without the shape from either one could win.
+    { fields: { 'profile.name': 1, 'profile.robotShape': 1 } }
+  );
 });
 
 // Every account, for the admin user manager. Same rule as `onlineUsers`: the projection is

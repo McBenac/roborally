@@ -123,10 +123,10 @@ describe('chat', () => {
 });
 
 describe('userNames', () => {
-  const account = (_id) =>
+  const account = (_id, profile = {}) =>
     Meteor.users.insertAsync({
       _id,
-      profile: { name: `Player ${_id}` },
+      profile: { name: `Player ${_id}`, ...profile },
       emails: [{ address: `${_id}@example.com`, verified: true }],
       status: { online: false, lastLogin: { ipAddr: '203.0.113.7' } },
       services: { password: { bcrypt: '$2b$10$notarealhash' } },
@@ -145,6 +145,19 @@ describe('userNames', () => {
     expect(users.map((u) => u._id).sort()).toEqual(['other', 'viewer']);
   });
 
+  // The board draws each robot in its account's shape, read live as the name is.
+  it("sends the account's robot shape beside the username, and no other profile key", async () => {
+    await loginAs('viewer');
+    await account('other', { robotShape: 'dart', bio: 'not for others' });
+
+    const users = (await runPublication('userNames')).fetch();
+
+    expect(users.find((u) => u._id === 'other')).toEqual({
+      _id: 'other',
+      profile: { name: 'Player other', robotShape: 'dart' },
+    });
+  });
+
   it('sends a logged-out subscriber nothing, and marks it ready', async () => {
     await account('other');
     logout();
@@ -161,10 +174,10 @@ describe('onlineUsers', () => {
   // tokens, and the IP address and user agent of the last login. Every one of these was
   // going to every connected browser before the projection was added, so the fixture
   // carries them all and the assertions below are what pins them in.
-  const seatUser = (_id, status) =>
+  const seatUser = (_id, status, profile = {}) =>
     Meteor.users.insertAsync({
       _id,
-      profile: { name: `Player ${_id}` },
+      profile: { name: `Player ${_id}`, ...profile },
       emails: [{ address: `${_id}@example.com`, verified: true }],
       status,
       services: {
@@ -203,6 +216,21 @@ describe('onlineUsers', () => {
       _id: 'other',
       profile: { name: 'Player other' },
       status: { online: true, idle: true },
+    });
+  });
+
+  // Meteor merges this feed and `userNames` per top-level field, so both have to send the
+  // whole of `profile` the client reads, or an online user's robot shape could go missing.
+  it("sends the account's robot shape too, as `userNames` does, and no other profile key", async () => {
+    await loginAs('viewer');
+    await seatUser('other', { online: true }, { robotShape: 'rover', bio: 'not for others' });
+
+    const other = (await runPublication('onlineUsers')).fetch().find((u) => u._id === 'other');
+
+    expect(other).toEqual({
+      _id: 'other',
+      profile: { name: 'Player other', robotShape: 'rover' },
+      status: { online: true },
     });
   });
 

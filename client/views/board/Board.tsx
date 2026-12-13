@@ -11,6 +11,7 @@ import { CardLogic } from '../../../both/cardlogic.ts';
 import { GameLogic } from '../../../both/gamelogic.ts';
 import { GameState } from '../../../both/gamestate.ts';
 import { selectRespawnDirection, selectRespawnPosition } from '../../../both/methods/games.ts';
+import { robotShapeFor } from '../../../both/robotShapes.ts';
 import { Games } from '../../../collections/games.ts';
 import type { Game } from '../../../collections/games.ts';
 import { Players } from '../../../collections/players.ts';
@@ -21,6 +22,7 @@ import { useRouteParam } from '../useRouteParam.ts';
 import { ArrowRightCircle } from '../icons/ArrowRightCircle.tsx';
 import { CheckCircle } from '../icons/CheckCircle.tsx';
 import { Circle } from '../icons/Circle.tsx';
+import { accountRobotShape } from '../users/robotShape.ts';
 import { accountName, UserName } from '../users/UserName.tsx';
 import { Tiles } from './Tiles.tsx';
 
@@ -382,6 +384,11 @@ export function Board() {
     () => new Map(players.map((player) => [player._id, accountName(player.userId)])),
     [players]
   );
+  // Each player's preferred robot shape, read live as the name is; the game's own wins over it.
+  const preferredShapes = useTracker(
+    () => new Map(players.map((player) => [player._id, accountRobotShape(player.userId)])),
+    [players]
+  );
 
   const boardRef = useRef<HTMLDivElement>(null);
   const [tileSize, setTileSize] = useState(DEFAULT_TILE_SIZE);
@@ -611,7 +618,10 @@ export function Board() {
             {/* Powered down is a picture of its own, so its symbol turns with the robot. */}
             <img
               // Written when the game starts, or when a late seat is taken: before a robot is drawn.
-              src={robotSrc(player.robotId!, { off: player.isPoweredDown() })}
+              src={robotSrc(player.robotId!, {
+                off: player.isPoweredDown(),
+                shape: robotShapeFor(game.robotShape, preferredShapes.get(player._id)),
+              })}
               alt={you(player)}
               style={{ transform: `rotate(${(player.direction ?? 0) * 90}deg)` }}
               draggable={false}

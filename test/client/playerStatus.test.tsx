@@ -197,3 +197,36 @@ describe('PlayerStatus', () => {
     expect(pill()).not.toBeInTheDocument();
   });
 });
+
+// Read live from the account, as the name is; nothing about the shape is on the player's row.
+describe('the robot shape', () => {
+  const robotSrc = () => document.querySelector('img[src*="robot_"]')!.getAttribute('src');
+
+  it("draws the game's shape over the account's", async () => {
+    await Meteor.users.insertAsync({ _id: 'them', profile: { name: 'them', robotShape: 'dart' } });
+    game = (await insertGame({ robotShape: 'rover' }))!;
+
+    await renderRow();
+
+    expect(robotSrc()).toBe('/robots/rover/robot_2.svg');
+  });
+
+  it("draws the account's shape when the game sets none", async () => {
+    await Meteor.users.insertAsync({ _id: 'them', profile: { name: 'them', robotShape: 'dart' } });
+
+    await renderRow();
+
+    expect(robotSrc()).toBe('/robots/dart/robot_2.svg');
+  });
+
+  it('draws Plow with neither, and for a shape it does not know', async () => {
+    const { unmount } = await renderRow();
+    expect(robotSrc()).toBe('/robots/plow/robot_2.svg');
+    unmount();
+
+    await Meteor.users.insertAsync({ _id: 'odd', profile: { name: 'odd', robotShape: 'tank' } });
+    game = (await insertGame({ robotShape: 'tank' }))!;
+    await renderRow({ userId: 'odd', name: 'odd' });
+    expect(robotSrc()).toBe('/robots/plow/robot_2.svg');
+  });
+});

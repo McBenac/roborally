@@ -2,9 +2,11 @@
 // `UserProfile` empty on purpose and knows nothing about mizzao:user-status.
 declare namespace Meteor {
   interface UserProfile {
-    // The display name server/accounts.ts stores at sign-up; the one field the
-    // `onlineUsers` publication sends about other people.
+    // The display name server/accounts.ts stores at sign-up. With `robotShape`, the only
+    // `profile` keys the `onlineUsers` and `userNames` publications send about other people.
     name?: string;
+    // The robot shape the player prefers, a ROBOT_SHAPES value; absent is none.
+    robotShape?: string;
   }
   interface User {
     // Presence, written by mizzao:user-status. Of `lastLogin`, only the date ever leaves the

@@ -380,7 +380,12 @@ export function CardPanel({ seatsLoaded = true }: CardPanelProps) {
             </>
           )}
           <div className="mt-4">
-            <PlayerHeader player={player} own checkpointCnt={checkpointCnt} />
+            <PlayerHeader
+              player={player}
+              own
+              checkpointCnt={checkpointCnt}
+              gameShape={game.robotShape}
+            />
           </div>
           {player.isPoweredDown() ? (
             <div className="mt-4">

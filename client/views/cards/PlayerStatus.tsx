@@ -3,9 +3,11 @@
 // any option cards, and for the owner an X to remove the player. Replaces the `playerStatus`
 // template. `PlayerHeader` and `OptionCards` are exported because the card panel also puts
 // them around the player's own hand, where the template repeated the markup.
+import { useTracker } from 'meteor/react-meteor-data';
 import { CardLogic } from '../../../both/cardlogic.ts';
 import { GameLogic } from '../../../both/gamelogic.ts';
 import { GameState } from '../../../both/gamestate.ts';
+import { robotShapeFor } from '../../../both/robotShapes.ts';
 import type { Game } from '../../../collections/games.ts';
 import type { Player } from '../../../collections/players.ts';
 import { addUIData } from '../../lib/cardUI.ts';
@@ -13,6 +15,7 @@ import { robotSrc } from '../../lib/robotPictures.ts';
 import { DismissButton } from '../game/DismissButton.tsx';
 import { Heart } from '../icons/Heart.tsx';
 import { Power } from '../icons/Power.tsx';
+import { accountRobotShape } from '../users/robotShape.ts';
 import { UserName } from '../users/UserName.tsx';
 import { Card } from './Card.tsx';
 
@@ -67,9 +70,16 @@ export interface PlayerHeaderProps {
   player: Player;
   own: boolean;
   checkpointCnt: number;
+  // The game's `robotShape`: one shape for every robot, or absent for each player's own.
+  gameShape: string | undefined;
 }
 
-export function PlayerHeader({ player, own, checkpointCnt }: PlayerHeaderProps) {
+export function PlayerHeader({ player, own, checkpointCnt, gameShape }: PlayerHeaderProps) {
+  // Read live from the account, as the name is, so a changed preference shows at once.
+  const shape = useTracker(
+    () => robotShapeFor(gameShape, accountRobotShape(player.userId)),
+    [gameShape, player.userId]
+  );
   return (
     // Two centred lines, so a long name is never cut short: robot, name and hearts, then
     // the damage and next-checkpoint readout under them.
@@ -83,7 +93,7 @@ export function PlayerHeader({ player, own, checkpointCnt }: PlayerHeaderProps) 
           <img
             className="h-7 w-7 shrink-0"
             // Written when the game starts, or when a late seat is taken: before a status row shows.
-            src={robotSrc(player.robotId!)}
+            src={robotSrc(player.robotId!, { shape })}
             alt=""
             draggable={false}
           />
@@ -175,7 +185,12 @@ export function PlayerStatus({
           onDismiss={onDismiss}
         />
       )}
-      <PlayerHeader player={player} own={own} checkpointCnt={checkpointCnt} />
+      <PlayerHeader
+        player={player}
+        own={own}
+        checkpointCnt={checkpointCnt}
+        gameShape={game.robotShape}
+      />
       {showRegister && (
         // `smallhand` is contract: the browser journey counts `.player-robot .smallhand
         // .gamecard.played` to see a register resolve. Six columns make room for the

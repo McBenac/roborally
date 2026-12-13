@@ -382,6 +382,9 @@ const schema = {
   ranked: Optional(Boolean),
   // True once the owner turns join requests off. Absent or false, a guest may ask for a seat.
   joinRequestsClosed: Optional(Boolean),
+  // The owner's one robot shape for every player, a ROBOT_SHAPES value. Absent, each robot
+  // takes its player's own preference.
+  robotShape: Optional(String),
   // The seats the owner wants, until the start. `max_player` is the lower of this and the
   // board's, and a board change recomputes it from here. Absent, the board's number holds.
   seatCap: Optional(Number),

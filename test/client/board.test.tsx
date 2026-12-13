@@ -278,6 +278,93 @@ describe('robots', () => {
   });
 });
 
+// Read live from each account, as the name is; nothing about the shape is on a player's row.
+describe('robot shapes', () => {
+  const src = (id: string) => robot(id).querySelector('img')!.getAttribute('src');
+
+  /** The caller prefers Dart, `them` prefers Drop, and `plain` has no preference. */
+  async function openMixedBoard(game: Overrides = {}) {
+    await Meteor.users.updateAsync('me', { $set: { 'profile.robotShape': 'dart' } });
+    await Meteor.users.insertAsync({ _id: 'them', profile: { name: 'them', robotShape: 'drop' } });
+    await Meteor.users.insertAsync({ _id: 'plain', profile: { name: 'plain' } });
+    const opened = await openBoard({ game });
+    await insertPlayer(opened.game._id, {
+      userId: 'them',
+      name: 'them',
+      robotId: '1',
+      start: { x: 2, y: 2 },
+    });
+    await insertPlayer(opened.game._id, {
+      userId: 'plain',
+      name: 'plain',
+      robotId: '2',
+      start: { x: 3, y: 2 },
+    });
+    return opened.game;
+  }
+
+  it("draws every robot in the game's shape, over its account's", async () => {
+    await openMixedBoard({ robotShape: 'rover' });
+
+    renderAt(<Board />);
+
+    expect(src('0')).toBe('/robots/rover/robot_0.svg');
+    expect(src('1')).toBe('/robots/rover/robot_1.svg');
+    expect(src('2')).toBe('/robots/rover/robot_2.svg');
+  });
+
+  it("draws each robot in its account's shape when the game sets none, Plow for none", async () => {
+    await openMixedBoard();
+
+    renderAt(<Board />);
+
+    expect(src('0')).toBe('/robots/dart/robot_0.svg');
+    expect(src('1')).toBe('/robots/drop/robot_1.svg');
+    expect(src('2')).toBe('/robots/plow/robot_2.svg');
+  });
+
+  it('passes over a shape it does not know, at either place', async () => {
+    const game = await openMixedBoard({ robotShape: 'tank' });
+    await Meteor.users.insertAsync({ _id: 'odd', profile: { name: 'odd', robotShape: 'tank' } });
+    await insertPlayer(game._id, {
+      userId: 'odd',
+      name: 'odd',
+      robotId: '3',
+      start: { x: 4, y: 2 },
+    });
+
+    renderAt(<Board />);
+
+    expect(src('0')).toBe('/robots/dart/robot_0.svg');
+    expect(src('1')).toBe('/robots/drop/robot_1.svg');
+    expect(src('3')).toBe('/robots/plow/robot_3.svg');
+  });
+
+  it('draws Plow for a robot whose account is gone, or not in the feed', async () => {
+    const { game } = await openBoard();
+    await insertPlayer(game._id, {
+      userId: 'deleted',
+      name: 'deleted',
+      robotId: '1',
+      start: { x: 2, y: 2 },
+    });
+
+    renderAt(<Board />);
+
+    expect(src('0')).toBe('/robots/plow/robot_0.svg');
+    expect(src('1')).toBe('/robots/plow/robot_1.svg');
+  });
+
+  it("draws a powered-down robot with its own shape's powered-down picture", async () => {
+    await Meteor.users.updateAsync('me', { $set: { 'profile.robotShape': 'dart' } });
+    await openBoard({ player: { powerState: GameLogic.OFF } });
+
+    renderAt(<Board />);
+
+    expect(src('0')).toBe('/robots/dart/robot_0_off.svg');
+  });
+});
+
 describe('the glide', () => {
   it('only places the robot on the first render', async () => {
     await openBoard();

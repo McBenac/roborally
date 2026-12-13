@@ -216,6 +216,19 @@ describe('the hand and the registers', () => {
     expect(screen.getByText('Your robot')).toBeInTheDocument();
   });
 
+  // The header between the hand and the registers reads the shape as the status row does.
+  it.each([
+    ['the game sets one', { robotShape: 'dart' }, '/robots/dart/robot_0.svg'],
+    ['the game sets none', {}, '/robots/drop/robot_0.svg'],
+  ])("draws the caller's robot in its shape when %s", async (_label, gameOverrides, src) => {
+    await seat({ game: gameOverrides });
+    await Meteor.users.updateAsync('me', { $set: { 'profile.robotShape': 'drop' } });
+
+    renderAt(<CardPanel />);
+
+    expect(document.querySelector('.player-robot img[src*="robot_"]')).toHaveAttribute('src', src);
+  });
+
   it.each([
     ['the player already submitted', { submitted: true }],
     ['the player has no lives left', { lives: 0 }],

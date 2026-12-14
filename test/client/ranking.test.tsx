@@ -30,6 +30,12 @@ function words(element: Element) {
   return parts.join(' ');
 }
 
+/** The podium's pictures in page order: the robots, or the awards on the steps. */
+const pictures = (container: HTMLElement, robots: boolean) =>
+  [...container.querySelectorAll('img')]
+    .map((img) => img.getAttribute('src'))
+    .filter((src) => src?.startsWith('/robots/') === robots);
+
 const tab = (name: string) => screen.getByRole('tab', { name });
 /** The podium's places, then the rows under it, each list read item by item. */
 const lists = () =>
@@ -50,18 +56,86 @@ describe('Ranking', () => {
     expect(screen.queryByText('zed')).not.toBeInTheDocument();
   });
 
-  it('gives the first three their medal robots and the winner a crown', async () => {
+  it('gives the first three their medal robots, and their steps a trophy and two medals', async () => {
     await list('mostWon', ['ann', 9], ['bob', 5], ['cal', 3]);
 
     const { container } = render(<Ranking />);
 
-    const robots = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+    const robots = pictures(container, true);
     expect(robots).toEqual([
       '/robots/plow/robot_0.svg',
       '/robots/plow/robot_4.svg',
       '/robots/plow/robot_7.svg',
     ]);
-    expect(container.querySelectorAll('[data-icon="crown"]')).toHaveLength(1);
+    // On the steps, in place of the rank's number: a trophy, then a medal in the place's color.
+    expect(pictures(container, false)).toEqual([
+      '/trophy.svg',
+      '/medal-silver.svg',
+      '/medal-bronze.svg',
+    ]);
+    for (const img of container.querySelectorAll('img')) {
+      expect(img).toHaveAttribute('alt', '');
+      expect(img).toHaveAttribute('draggable', 'false');
+    }
+    // The crown over the winner went when the trophy came.
+    expect(container.querySelector('[data-icon="crown"]')).toBeNull();
+  });
+
+  it("draws each medal robot in its account's own shape, Plow with none or an unknown one", async () => {
+    await Highscores.insertAsync({
+      type: 'mostWon',
+      name: 'ann',
+      value: 9,
+      rank: 1,
+      robotShape: 'dart',
+    });
+    await Highscores.insertAsync({ type: 'mostWon', name: 'bob', value: 5, rank: 2 });
+    await Highscores.insertAsync({
+      type: 'mostWon',
+      name: 'cal',
+      value: 3,
+      rank: 3,
+      robotShape: 'tank',
+    });
+
+    const { container } = render(<Ranking />);
+
+    // The medal sets the color, the account the shape.
+    const robots = pictures(container, true);
+    expect(robots).toEqual([
+      '/robots/dart/robot_0.svg',
+      '/robots/plow/robot_4.svg',
+      '/robots/plow/robot_7.svg',
+    ]);
+  });
+
+  it("draws the White robot in the account's own shape before each name under the podium", async () => {
+    await list('mostWon', ['ann', 9], ['bob', 5], ['cal', 3]);
+    await Highscores.insertAsync({
+      type: 'mostWon',
+      name: 'dee',
+      value: 2,
+      rank: 4,
+      robotShape: 'rover',
+    });
+    await Highscores.insertAsync({ type: 'mostWon', name: 'eve', value: 1, rank: 5 });
+    await Highscores.insertAsync({
+      type: 'mostWon',
+      name: 'fay',
+      value: 1,
+      rank: 6,
+      robotShape: 'tank',
+    });
+
+    render(<Ranking />);
+
+    const rowRobot = (name: string) => screen.getByText(name).previousElementSibling;
+    expect(rowRobot('dee')).toHaveAttribute('src', '/robots/rover/robot_4.svg');
+    // Plow with no shape, and for one this release does not know.
+    expect(rowRobot('eve')).toHaveAttribute('src', '/robots/plow/robot_4.svg');
+    expect(rowRobot('fay')).toHaveAttribute('src', '/robots/plow/robot_4.svg');
+    expect(rowRobot('dee')).toHaveAttribute('alt', '');
+    expect(rowRobot('dee')).toHaveAttribute('draggable', 'false');
   });
 
   it("numbers a tie in the server's order, one medal each", async () => {
@@ -70,13 +144,14 @@ describe('Ranking', () => {
     const { container } = render(<Ranking />);
 
     expect(lists()).toEqual([['ann 5 wins 1', 'bob 5 wins 2', 'cal 3 wins 3'], ['4 dee 3 wins']]);
-    const robots = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+    // The podium's three, then the row's own.
+    const robots = pictures(container, true);
     expect(robots).toEqual([
       '/robots/plow/robot_0.svg',
       '/robots/plow/robot_4.svg',
       '/robots/plow/robot_7.svg',
+      '/robots/plow/robot_4.svg',
     ]);
-    expect(container.querySelectorAll('[data-icon="crown"]')).toHaveLength(1);
   });
 
   it("fills each row to its share of the leader's count", async () => {

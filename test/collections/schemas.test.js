@@ -109,7 +109,7 @@ const EXPECTED = {
   Highscores: {
     // Rebuilt wholesale each time, so a row is complete but for a date none of its games kept.
     required: ['_id', 'type', 'name', 'value', 'rank'],
-    optional: ['reachedAt'],
+    optional: ['reachedAt', 'robotShape'],
   },
   JoinRequests: {
     // Every field from the first write: a waiting request carries `answeredAt` as null.

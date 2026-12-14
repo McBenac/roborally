@@ -271,6 +271,37 @@ describe('setRobotShape', () => {
     expect(await stored('ann')).toEqual(ann);
   });
 
+  it("shows a listed account's new shape in the rankings at once, and its removal", async () => {
+    await Games.insertAsync({ winner: 'ben', winnerUserId: 'ben' });
+    await buildHighscores();
+    expect(await Highscores.findOneAsync({ type: 'mostWon' })).not.toHaveProperty('robotShape');
+
+    await setShape('rover');
+    expect(await Highscores.findOneAsync({ type: 'mostWon' })).toMatchObject({
+      name: 'ben',
+      robotShape: 'rover',
+    });
+
+    await setShape('');
+    expect(await Highscores.findOneAsync({ type: 'mostWon' })).not.toHaveProperty('robotShape');
+  });
+
+  it('leaves the rankings alone for an account on no list, and for the shape it has', async () => {
+    await Games.insertAsync({ winner: 'ann', winnerUserId: 'ann' });
+    await buildHighscores();
+    const rows = await Highscores.find().fetchAsync();
+
+    // ben is on no list; the rows are replaced by a rebuild, so the same ids mean none ran.
+    await setShape('rover');
+    expect(await Highscores.find().fetchAsync()).toEqual(rows);
+
+    await Games.insertAsync({ winner: 'ben', winnerUserId: 'ben' });
+    await buildHighscores();
+    const listed = await Highscores.find().fetchAsync();
+    await setShape('rover');
+    expect(await Highscores.find().fetchAsync()).toEqual(listed);
+  });
+
   it('writes no seat, game or chat line', async () => {
     const gameId = await Games.insertAsync({ userId: 'ben', started: true });
     await Players.insertAsync({ gameId, userId: 'ben', name: 'ben', robotId: '0' });

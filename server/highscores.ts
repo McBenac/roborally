@@ -1,4 +1,5 @@
 import { getUsername } from '../both/permissions.ts';
+import { isRobotShape } from '../both/robotShapes.ts';
 import { setBuildHighscores } from '../both/gamestate.ts';
 import { Games } from '../collections/games.ts';
 import { Highscores } from '../collections/highscores.ts';
@@ -15,6 +16,8 @@ interface Entry {
 
 interface Standing {
   name: string;
+  /** The account's own robot shape, if it chose one this release knows. */
+  robotShape: string | undefined;
   /** When the account reached each of its counts, latest first; a missing time is 0. */
   times: number[];
 }
@@ -40,9 +43,11 @@ export async function buildHighscores() {
   const seats = await Players.find({}, { fields: { userId: 1, gameId: 1 } }).fetchAsync();
   // The name each account has now, so a renamed player's row follows them.
   const users = await Meteor.users
-    .find({}, { fields: { 'profile.name': 1, emails: 1 } })
+    .find({}, { fields: { 'profile.name': 1, 'profile.robotShape': 1, emails: 1 } })
     .fetchAsync();
   const names = new Map(users.map((user) => [user._id, getUsername(user)]));
+  // The shape each account has now, for the podium; `setRobotShape` rebuilds for a listed one.
+  const shapes = new Map(users.map((user) => [user._id, user.profile?.robotShape]));
 
   const mostWon = standings(
     wins.flatMap((game) =>
@@ -50,13 +55,15 @@ export async function buildHighscores() {
         ? [{ userId: game.winnerUserId, at: game.stopped }]
         : []
     ),
-    names
+    names,
+    shapes
   );
   const mostPlayed = standings(
     seats
       .filter((seat) => !unranked.has(seat.gameId))
       .map((seat) => ({ userId: seat.userId, at: created.get(seat.gameId) })),
-    names
+    names,
+    shapes
   );
 
   await Highscores.removeAsync({});
@@ -70,12 +77,21 @@ setBuildHighscores(buildHighscores);
 
 // Each account's entries, best first. An account that no longer exists drops out and the next
 // one moves up; its games keep the name stamped on them.
-function standings(entries: Entry[], names: Map<string, string>): Standing[] {
+function standings(
+  entries: Entry[],
+  names: Map<string, string>,
+  shapes: Map<string, string | undefined>
+): Standing[] {
   const byAccount = new Map<string, Standing>();
   for (const { userId, at } of entries) {
     const name = names.get(userId);
     if (name === undefined) continue;
-    const standing = byAccount.get(userId) ?? { name, times: [] };
+    const shape = shapes.get(userId);
+    const standing = byAccount.get(userId) ?? {
+      name,
+      robotShape: isRobotShape(shape) ? shape : undefined,
+      times: [],
+    };
     standing.times.push(at ?? 0);
     byAccount.set(userId, standing);
   }
@@ -97,7 +113,7 @@ function firstToGetThere(a: Standing, b: Standing) {
 // `Highscores` is published to everyone including logged-out visitors, so the document
 // deliberately carries the resolved name and not the userId.
 async function addToHighscores(rows: Standing[], type: string) {
-  for (const [index, { name, times }] of rows.entries()) {
+  for (const [index, { name, robotShape, times }] of rows.entries()) {
     const reachedAt = times[0];
     await Highscores.insertAsync({
       type,
@@ -105,6 +121,7 @@ async function addToHighscores(rows: Standing[], type: string) {
       value: times.length,
       rank: index + 1,
       ...(reachedAt > 0 ? { reachedAt } : {}),
+      ...(robotShape ? { robotShape } : {}),
     });
   }
 }

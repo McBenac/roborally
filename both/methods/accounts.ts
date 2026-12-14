@@ -5,6 +5,7 @@ import { checkNameAsync, getUsername, isAdminUser, isAllowedEmail } from '../per
 import { isRobotShape } from '../robotShapes.ts';
 import type { Doc } from '../schemas/infer.ts';
 import { checkArgsWith, schemas } from '../schemas/methods.ts';
+import { Highscores } from '../../collections/highscores.ts';
 
 // The methods the accounts menu calls. Two are `open`, because they run before a login
 // exists — `isEmailAvailable` from the "forgot password" panel, `resendVerificationEmail`
@@ -134,19 +135,27 @@ export const updateProfile = createMethod({
 
 // A user's own robot shape, for games where the owner lets players choose; '' clears it. Not
 // part of updateProfile, so a shape needs no password and spends none of that rate limit.
-// Nothing else is written: every robot reads its player's shape live from the account.
+// Every robot reads its player's shape live from the account, so no game is written. The
+// ranking lists are the one copy, in rows a logged-out visitor reads too: a listed account's
+// change rebuilds them, as a rename does.
 export const setRobotShape = createMethod({
   name: 'setRobotShape',
   validate: checkArgsWith(schemas.setRobotShape),
   async run({ shape }: Doc<typeof schemas.setRobotShape>) {
     // `open: false` from ./config.ts, so the logged-in check has already run and there is a
-    // user id.
-    const userId = Meteor.userId()!;
-    if (shape === '') {
-      await Meteor.users.updateAsync(userId, { $unset: { 'profile.robotShape': '' } });
-      return;
-    }
-    if (!isRobotShape(shape)) throw new Meteor.Error(400, 'Unknown robot shape.');
-    await Meteor.users.updateAsync(userId, { $set: { 'profile.robotShape': shape } });
+    // user.
+    const user = (await Meteor.userAsync())!;
+    if (shape !== '' && !isRobotShape(shape)) throw new Meteor.Error(400, 'Unknown robot shape.');
+    await Meteor.users.updateAsync(
+      user._id,
+      shape === ''
+        ? { $unset: { 'profile.robotShape': '' } }
+        : { $set: { 'profile.robotShape': shape } }
+    );
+    if (shape === (user.profile?.robotShape ?? '')) return;
+    // By name, which the rows carry in place of a user id. Two old accounts can share one:
+    // that only rebuilds once more than needed.
+    const listed = await Highscores.find({ name: getUsername(user) }).countAsync();
+    if (listed > 0) await buildHighscoresAsync();
   },
 });

@@ -4,7 +4,7 @@ import type { Doc } from '../both/schemas/infer.ts';
 
 // The ranking lists, rebuilt from scratch every hour and whenever a game ends: the whole
 // collection is removed and re-inserted, so there is one insert site and no update site
-// at all. Every field but `reachedAt` is required.
+// at all. Every field but `reachedAt` and `robotShape` is required.
 //
 // Published to logged-out visitors too, which is why a row carries the resolved display
 // name rather than the userId it was grouped by.
@@ -21,6 +21,9 @@ const schema = {
   // When the account reached `value`, in epoch milliseconds: its latest win's end, or its
   // latest game's creation. Absent when none of its games kept a time.
   reachedAt: Optional(Number),
+  // The account's own robot shape at rebuild time, for the podium; absent with none. In the
+  // row, as the name is, since a logged-out visitor has no feed of accounts to read it from.
+  robotShape: Optional(String),
 };
 
 export type HighscoreDoc = Doc<typeof schema>;

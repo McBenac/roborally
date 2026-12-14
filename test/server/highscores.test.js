@@ -55,6 +55,35 @@ async function runPastOfflineGrace() {
 beforeEach(() => resetFakeCollections());
 afterEach(() => vi.useRealTimers());
 
+// The podium draws each account's own robot shape. A logged-out visitor reads these rows and
+// no account, so the shape is in the row, as the name is.
+describe('the robot shape in a row', () => {
+  const shapesOf = async (type) =>
+    Object.fromEntries((await rowsOf(type)).map((row) => [row.name, row.robotShape]));
+
+  it("carries each account's shape in both lists, and none for an account without one", async () => {
+    await Meteor.users.insertAsync({ _id: 'id_ann', profile: { name: 'ann', robotShape: 'dart' } });
+    const gameId = await wonGame('ann');
+    await playedGame(gameId, 'ann');
+    await playedGame(gameId, 'bob');
+
+    await buildHighscores();
+
+    expect(await shapesOf('mostWon')).toEqual({ ann: 'dart' });
+    expect(await shapesOf('mostPlayed')).toEqual({ ann: 'dart', bob: undefined });
+    expect((await rowsOf('mostPlayed'))[1]).not.toHaveProperty('robotShape');
+  });
+
+  it('leaves out a shape this release does not know', async () => {
+    await Meteor.users.insertAsync({ _id: 'id_ann', profile: { name: 'ann', robotShape: 'tank' } });
+    await wonGame('ann');
+
+    await buildHighscores();
+
+    expect((await rowsOf('mostWon'))[0]).not.toHaveProperty('robotShape');
+  });
+});
+
 describe('mostWon', () => {
   it('counts wins per player and ranks them, highest first', async () => {
     for (const winner of ['ann', 'ann', 'ann', 'bob', 'bob', 'cy']) {

@@ -8,7 +8,6 @@ import { formatFullDate } from '../../helper/datehelper.ts';
 import { rankPlaces } from '../../lib/ranking.ts';
 import type { Medal } from '../../lib/ranking.ts';
 import { robotSrc } from '../../lib/robotPictures.ts';
-import { Crown } from '../icons/Crown.tsx';
 
 interface List {
   type: string;
@@ -46,45 +45,63 @@ const PODIUM = 'mx-auto mt-10 mb-0 grid w-full max-w-150 list-none grid-cols-3 i
 const PLACE = 'flex min-w-0 flex-col items-center';
 const COUNT = 'font-display font-bold tabular-nums';
 const UNIT = 'text-xs font-semibold tracking-[.08em] text-muted uppercase';
-const STEP =
-  'mt-3.5 flex w-full items-center justify-center rounded-t-[10px] border-t-[3px] font-display font-bold';
+const STEP = 'mt-3.5 flex w-full items-center justify-center rounded-t-[10px] border-t-[3px]';
 const EMPTY_STEP = 'w-full rounded-t-[10px] border-t-[3px] border-line bg-raised';
 const FLOOR = 'mx-auto h-px w-full max-w-160 bg-line';
 const ROWS = 'mx-auto mt-7 mb-0 flex w-full max-w-160 list-none flex-col gap-2 p-0 text-left';
 const ROW =
-  'relative grid h-11 grid-cols-[40px_minmax(0,1fr)_auto] items-center overflow-hidden rounded-control bg-raised px-4 text-base';
+  'relative grid h-11 grid-cols-[40px_auto_minmax(0,1fr)_auto] items-center overflow-hidden rounded-control bg-raised px-4 text-base';
 const SHARE = 'absolute inset-y-0 left-0 bg-teal/16';
 const ROW_RANK = 'relative font-display text-[15px] font-bold text-muted tabular-nums';
+// A row has no medal, so its robot is the White one, as a picker's is.
+const ROW_ROBOT = 4;
+const ROW_PICTURE = 'relative mr-2.5 size-6';
 const ROW_NAME = 'relative truncate font-semibold';
 const ROW_COUNT = 'relative tabular-nums';
 const ROW_UNIT = 'text-[13px] text-muted';
 const NOTE = 'mt-10 mb-0 text-base text-muted';
 
-// Each medal carries the whole of its own look: the robot, the name, the count and the step.
+// Each medal carries the whole of its own look: the robot's color, the name, the count, the
+// step and the award on it, a trophy for gold. The robot's shape is the account's own, from
+// its row.
 const MEDALS: Record<
   Medal,
-  { robot: string; size: number; name: string; count: string; step: string }
+  {
+    robot: number;
+    size: number;
+    name: string;
+    count: string;
+    step: string;
+    award: string;
+    awardSize: number;
+  }
 > = {
   gold: {
-    robot: robotSrc(0),
+    robot: 0,
     size: 120,
     name: 'text-xl font-bold',
     count: 'text-[40px] text-medal-gold',
-    step: 'h-34 border-medal-gold bg-medal-gold/16 text-[56px] text-medal-gold',
+    step: 'h-34 border-medal-gold bg-medal-gold/16',
+    award: '/trophy.svg',
+    awardSize: 96,
   },
   silver: {
-    robot: robotSrc(4),
+    robot: 4,
     size: 88,
     name: 'text-[17px] font-semibold',
     count: 'text-[28px] text-medal-silver',
-    step: 'h-24 border-medal-silver bg-medal-silver/14 text-[44px] text-medal-silver',
+    step: 'h-24 border-medal-silver bg-medal-silver/14',
+    award: '/medal-silver.svg',
+    awardSize: 68,
   },
   bronze: {
-    robot: robotSrc(7),
+    robot: 7,
     size: 88,
     name: 'text-[17px] font-semibold',
     count: 'text-[28px] text-medal-bronze',
-    step: 'h-17 border-medal-bronze bg-medal-bronze/14 text-4xl text-medal-bronze',
+    step: 'h-17 border-medal-bronze bg-medal-bronze/14',
+    award: '/medal-bronze.svg',
+    awardSize: 52,
   },
 };
 
@@ -164,9 +181,8 @@ export function Ranking() {
                 const medal = MEDALS[place.medal!];
                 return (
                   <li key={place._id} className={`${PLACE} ${slot.order}`}>
-                    {place.medal === 'gold' && <Crown size={32} className="text-medal-gold" />}
                     <img
-                      src={medal.robot}
+                      src={robotSrc(medal.robot, { shape: place.robotShape })}
                       alt=""
                       width={medal.size}
                       height={medal.size}
@@ -181,7 +197,17 @@ export function Ranking() {
                       <span className={`${COUNT} ${medal.count}`}>{place.value}</span>
                       <span className={UNIT}>{unit(place.value)}</span>
                     </span>
-                    <span className={`${STEP} ${medal.step}`}>{place.rank}</span>
+                    <span className={`${STEP} ${medal.step}`}>
+                      <img
+                        src={medal.award}
+                        alt=""
+                        width={medal.awardSize}
+                        height={medal.awardSize}
+                        draggable={false}
+                      />
+                      {/* The award is a picture, so the rank is kept for a screen reader. */}
+                      <span className="sr-only">{place.rank}</span>
+                    </span>
                   </li>
                 );
               })}
@@ -197,6 +223,12 @@ export function Ranking() {
                       style={{ width: `${place.share}%` }}
                     />
                     <span className={ROW_RANK}>{place.rank}</span>
+                    <img
+                      src={robotSrc(ROW_ROBOT, { shape: place.robotShape })}
+                      alt=""
+                      draggable={false}
+                      className={ROW_PICTURE}
+                    />
                     <span className={ROW_NAME}>{place.name}</span>
                     <span className={ROW_COUNT} title={reached(place.reachedAt)}>
                       {place.value} <span className={ROW_UNIT}>{unit(place.value)}</span>

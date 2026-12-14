@@ -96,7 +96,7 @@
       box-shadow: none;
       opacity: 0.7;
       background-color: #777;
-      background-image: url('/damage-token.svg');
+      background-image: url('/pieces/damage-token.svg');
       background-repeat: no-repeat;
       background-position: center center;
       /* The SVG has no size of its own; the token spans the slot's width. */

@@ -52,7 +52,7 @@ export function Tiles({ rows, showStart }: TilesProps) {
               ))}
               {tile.finish ? (
                 <div>
-                  <img className="board-item finish" src="/finish.svg" draggable={false} />
+                  <img className="board-item finish" src="/pieces/finish.svg" draggable={false} />
                 </div>
               ) : null}
               {tile.checkpoint ? (
@@ -66,7 +66,7 @@ export function Tiles({ rows, showStart }: TilesProps) {
               ) : null}
               {showStart !== false && start > 0 && start <= showStart ? (
                 <>
-                  <img className="board-item" src="/start.svg" draggable={false} />
+                  <img className="board-item" src="/pieces/start.svg" draggable={false} />
                   {/* HTML, not part of the picture: an SVG in an <img> cannot load the web font. */}
                   <div className={`start-number${start > 9 ? ' two-digit' : ''}`}>{start}</div>
                 </>

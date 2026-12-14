@@ -49,7 +49,7 @@ function NextCheckpoint({ player, checkpointCnt }: { player: Player; checkpointC
     return (
       <>
         <span>WINNER!</span>
-        <img className={GOAL} src="/trophy.svg" alt="Trophy" draggable={false} />
+        <img className={GOAL} src="/pieces/trophy.svg" alt="Trophy" draggable={false} />
       </>
     );
   }
@@ -58,7 +58,7 @@ function NextCheckpoint({ player, checkpointCnt }: { player: Player; checkpointC
     <>
       <span>next</span>
       {headingForFinish ? (
-        <img className={GOAL} src="/finish.svg" alt="the finish" draggable={false} />
+        <img className={GOAL} src="/pieces/finish.svg" alt="the finish" draggable={false} />
       ) : (
         <span className={CHECKPOINT}>
           {Math.min(checkpointCnt, player.visited_checkpoints + 1)}

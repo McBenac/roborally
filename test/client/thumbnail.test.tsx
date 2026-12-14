@@ -76,7 +76,9 @@ describe('Thumbnail', () => {
     const { container } = render(<Thumbnail board={board} />);
 
     expect(container.querySelectorAll('span.tile')).toHaveLength(board.width * board.height);
-    expect(container.querySelectorAll('img[src="/start.svg"]')).toHaveLength(board.max_player);
+    expect(container.querySelectorAll('img[src="/pieces/start.svg"]')).toHaveLength(
+      board.max_player
+    );
   });
 
   it('draws nothing while the game document is missing', () => {

@@ -69,9 +69,9 @@ describe('Ranking', () => {
     ]);
     // On the steps, in place of the rank's number: a trophy, then a medal in the place's color.
     expect(pictures(container, false)).toEqual([
-      '/trophy.svg',
-      '/medal-silver.svg',
-      '/medal-bronze.svg',
+      '/pieces/trophy.svg',
+      '/pieces/medal-silver.svg',
+      '/pieces/medal-bronze.svg',
     ]);
     for (const img of container.querySelectorAll('img')) {
       expect(img).toHaveAttribute('alt', '');

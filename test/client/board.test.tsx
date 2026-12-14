@@ -110,7 +110,7 @@ describe('the page', () => {
 
     const tiles = game.board();
     expect(board().querySelectorAll('span.tile')).toHaveLength(tiles.width * tiles.height);
-    expect(board().querySelector('img[src="/start.svg"]')).toBeNull();
+    expect(board().querySelector('img[src="/pieces/start.svg"]')).toBeNull();
 
     // Nothing on the board is meant to be dragged, and an `<img>` is draggable by
     // default — dragging one lifts a ghost image out of the window and looks like a bug.

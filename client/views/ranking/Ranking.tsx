@@ -82,7 +82,7 @@ const MEDALS: Record<
     name: 'text-xl font-bold',
     count: 'text-[40px] text-medal-gold',
     step: 'h-34 border-medal-gold bg-medal-gold/16',
-    award: '/trophy.svg',
+    award: '/pieces/trophy.svg',
     awardSize: 96,
   },
   silver: {
@@ -91,7 +91,7 @@ const MEDALS: Record<
     name: 'text-[17px] font-semibold',
     count: 'text-[28px] text-medal-silver',
     step: 'h-24 border-medal-silver bg-medal-silver/14',
-    award: '/medal-silver.svg',
+    award: '/pieces/medal-silver.svg',
     awardSize: 68,
   },
   bronze: {
@@ -100,7 +100,7 @@ const MEDALS: Record<
     name: 'text-[17px] font-semibold',
     count: 'text-[28px] text-medal-bronze',
     step: 'h-17 border-medal-bronze bg-medal-bronze/14',
-    award: '/medal-bronze.svg',
+    award: '/pieces/medal-bronze.svg',
     awardSize: 52,
   },
 };

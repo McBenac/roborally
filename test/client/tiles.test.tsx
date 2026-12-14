@@ -89,7 +89,10 @@ describe('Tiles', () => {
     const { container } = render(<Tiles rows={row(tile)} showStart={false} />);
 
     // `finish` is the stylesheet's hook to draw the flag smaller than the tile.
-    expect(container.querySelector('img[src="/finish.svg"]')).toHaveClass('board-item', 'finish');
+    expect(container.querySelector('img[src="/pieces/finish.svg"]')).toHaveClass(
+      'board-item',
+      'finish'
+    );
   });
 
   it('draws start squares only up to the number of players the board takes', () => {
@@ -100,7 +103,7 @@ describe('Tiles', () => {
 
     const { container } = render(<Tiles rows={row(first, ninth)} showStart={8} />);
 
-    expect(container.querySelectorAll('img[src="/start.svg"]')).toHaveLength(1);
+    expect(container.querySelectorAll('img[src="/pieces/start.svg"]')).toHaveLength(1);
   });
 
   it('shows the number on a start square', () => {
@@ -122,7 +125,7 @@ describe('Tiles', () => {
 
     const { container } = render(<Tiles rows={row(tile)} showStart={false} />);
 
-    expect(container.querySelector('img[src="/start.svg"]')).not.toBeInTheDocument();
+    expect(container.querySelector('img[src="/pieces/start.svg"]')).not.toBeInTheDocument();
     expect(container.querySelector('.start-number')).not.toBeInTheDocument();
   });
 });

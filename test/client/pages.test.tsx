@@ -95,7 +95,7 @@ describe('the pages', () => {
 
     // The browser journey clicks these by name, and Playwright matches a name as a substring
     // whatever its case: beside the seat numbers, each must still be the only one.
-    it("gives the owner's two radio groups no radio name the journey could mistake", async () => {
+    it("gives the owner's three radio groups no radio name the journey could mistake", async () => {
       const game = (await insertGame({ started: false, userId: 'me', author: 'me' }))!;
       await insertPlayer(game._id, { userId: 'me', name: 'me' });
 
@@ -104,7 +104,8 @@ describe('the pages', () => {
       expect(screen.getAllByRole('radiogroup', { name: /timed rounds/i })).toHaveLength(1);
       expect(screen.getAllByRole('radio', { name: /60s/i })).toHaveLength(1);
       expect(screen.getAllByRole('radio', { name: /off/i })).toHaveLength(1);
-      expect(screen.getAllByRole('radio')).toHaveLength(4 + 8);
+      // Timed rounds, Max players, and the robots: "Player profile" and the four shapes.
+      expect(screen.getAllByRole('radio')).toHaveLength(4 + 8 + 5);
     });
 
     it('redirects to the board, replacing the entry, once the game has started', async () => {

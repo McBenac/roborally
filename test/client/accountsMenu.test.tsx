@@ -5,7 +5,7 @@
 // The wording is the Blaze widget's, kept verbatim, so these strings are deliberately
 // literal — a reworded message is a change users would notice.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
@@ -21,6 +21,7 @@ import {
   resendVerificationEmail,
   resetPassword,
   resetToken,
+  setRobotShape,
   updateProfile,
 } from '../../client/views/accounts/accountsApi.ts';
 import { accountsHooks, loginAs, resetFakeCollections, setLoggingIn } from '../setup.js';
@@ -39,6 +40,7 @@ vi.mock('../../client/views/accounts/accountsApi.ts', () => ({
   resetPassword: vi.fn(),
   changePassword: vi.fn(),
   updateProfile: vi.fn(),
+  setRobotShape: vi.fn(),
   verifyEmail: vi.fn(),
   resetToken: { get: vi.fn(() => null), set: vi.fn() },
   notice: { get: vi.fn(() => null), set: vi.fn() },
@@ -88,6 +90,7 @@ beforeEach(() => {
   vi.mocked(resetPassword).mockResolvedValue(undefined);
   vi.mocked(changePassword).mockResolvedValue(undefined);
   vi.mocked(updateProfile).mockResolvedValue({ verificationSent: false });
+  vi.mocked(setRobotShape).mockResolvedValue(undefined);
   vi.mocked(resetToken.get).mockReturnValue(null);
   vi.mocked(notice.get).mockReturnValue(null);
 });
@@ -533,6 +536,214 @@ describe('AccountsMenu edit profile', () => {
 
     expect(screen.getByRole('button', { name: 'Edit profile' })).toBeInTheDocument();
     expect(updateProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe('AccountsMenu edit profile, your robot', () => {
+  const BEN = {
+    profile: { name: 'ben' },
+    emails: [{ address: 'ben@example.com', verified: true }],
+  };
+
+  async function profileForm(robotShape?: string) {
+    await loginAs({ ...BEN, profile: { ...BEN.profile, robotShape } });
+    render(<AccountsMenu />);
+    await userEvent.click(screen.getByRole('link', { name: 'ben' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+  }
+
+  const group = () => screen.getByRole('radiogroup', { name: 'Your robot' });
+  const shape = (name: string) => within(group()).getByRole('radio', { name });
+  const checked = () =>
+    within(group())
+      .getAllByRole('radio')
+      .filter((r) => r.getAttribute('aria-checked') === 'true')
+      .map((r) => r.textContent);
+  const rename = async (value: string) => {
+    await userEvent.clear(screen.getByLabelText('Username'));
+    await userEvent.type(screen.getByLabelText('Username'), value);
+  };
+  const save = () => userEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+
+  it('offers the four shapes under Email, the stored one checked, then the hint', async () => {
+    await profileForm('drop');
+
+    expect(
+      within(group())
+        .getAllByRole('radio')
+        .map((r) => r.textContent)
+    ).toEqual(['Plow', 'Dart', 'Drop', 'Rover']);
+    expect(checked()).toEqual(['Drop']);
+    expect(screen.getByText('For games where the owner lets players choose.')).toBeVisible();
+    for (const picture of group().querySelectorAll('img')) {
+      expect(picture).toHaveAttribute('alt', '');
+      expect(picture).toHaveAttribute('draggable', 'false');
+    }
+    expect(shape('Drop').querySelector('img')).toHaveAttribute('src', '/robots/drop/robot_4.svg');
+    const follows = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByLabelText('Email'), group())).toBe(true);
+    expect(follows(group(), screen.getByRole('button', { name: 'Save profile' }))).toBe(true);
+  });
+
+  it('comes after Current password while that field shows', async () => {
+    await profileForm();
+    await userEvent.clear(screen.getByLabelText('Email'));
+    await userEvent.type(screen.getByLabelText('Email'), 'benjamin@example.com');
+
+    const password = screen.getByLabelText('Current password');
+    expect(
+      password.compareDocumentPosition(group()) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ['no shape', undefined],
+    ['a shape this release does not know', 'tank'],
+  ])('checks Plow for an account with %s', async (_, stored) => {
+    await profileForm(stored);
+
+    expect(checked()).toEqual(['Plow']);
+  });
+
+  it('moves the check with the arrow keys, without a round trip', async () => {
+    await profileForm('rover');
+    shape('Rover').focus();
+
+    await userEvent.keyboard('{ArrowRight}');
+    expect(shape('Plow')).toHaveFocus();
+    expect(checked()).toEqual(['Plow']);
+
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(shape('Rover')).toHaveFocus();
+    expect(checked()).toEqual(['Rover']);
+    expect(setRobotShape).not.toHaveBeenCalled();
+  });
+
+  // A shape alone must not spend updateProfile's rate limit, and an unchanged shape costs
+  // nothing either; every combination still ends on the one line.
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])('saves with a new name %s and a new shape %s', async (newName, newShape) => {
+    await profileForm('dart');
+    if (newName) await rename('Benjamin');
+    if (newShape) await userEvent.click(shape('Rover'));
+    await save();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Profile saved');
+    expect(screen.queryByRole('radiogroup', { name: 'Your robot' })).not.toBeInTheDocument();
+    if (newName) {
+      expect(updateProfile).toHaveBeenCalledWith({
+        name: 'Benjamin',
+        email: 'ben@example.com',
+        password: '',
+      });
+    } else {
+      expect(updateProfile).not.toHaveBeenCalled();
+    }
+    if (newShape) {
+      expect(setRobotShape).toHaveBeenCalledWith({ shape: 'rover' });
+    } else {
+      expect(setRobotShape).not.toHaveBeenCalled();
+    }
+    if (newName && newShape) {
+      const [profileCall] = vi.mocked(updateProfile).mock.invocationCallOrder;
+      const [shapeCall] = vi.mocked(setRobotShape).mock.invocationCallOrder;
+      expect(profileCall).toBeLessThan(shapeCall);
+    }
+  });
+
+  it('saves a new email and a new shape, and still tells the user to verify the email', async () => {
+    vi.mocked(updateProfile).mockResolvedValue({ verificationSent: true });
+    await profileForm();
+    await userEvent.clear(screen.getByLabelText('Email'));
+    await userEvent.type(screen.getByLabelText('Email'), 'benjamin@example.com');
+    await userEvent.type(screen.getByLabelText('Current password'), 'secret1');
+    await userEvent.click(shape('Dart'));
+    await save();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Profile saved. Check your inbox to verify your new email before you sign in again.'
+    );
+    expect(updateProfile).toHaveBeenCalledWith({
+      name: 'ben',
+      email: 'benjamin@example.com',
+      password: 'secret1',
+    });
+    expect(setRobotShape).toHaveBeenCalledWith({ shape: 'dart' });
+  });
+
+  it.each([
+    ['no shape', undefined],
+    ['a shape this release does not know', 'tank'],
+  ])('counts Plow as unchanged for an account with %s', async (_, stored) => {
+    await profileForm(stored);
+    await userEvent.click(shape('Drop'));
+    await userEvent.click(shape('Plow'));
+    await save();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Profile saved');
+    expect(setRobotShape).not.toHaveBeenCalled();
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('saves Plow over a stored shape', async () => {
+    await profileForm('drop');
+    await userEvent.click(shape('Plow'));
+    await save();
+
+    await vi.waitFor(() => expect(setRobotShape).toHaveBeenCalledWith({ shape: 'plow' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Profile saved');
+  });
+
+  it("shows setRobotShape's refusal and keeps the form and the pick", async () => {
+    vi.mocked(setRobotShape).mockRejectedValue(new Meteor.Error(400, 'Unknown robot shape.'));
+    await profileForm();
+    await userEvent.click(shape('Rover'));
+    await save();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unknown robot shape.');
+    expect(checked()).toEqual(['Rover']);
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('sends no shape when updateProfile refuses, and keeps the form', async () => {
+    vi.mocked(updateProfile).mockRejectedValue(new Meteor.Error(409, 'That username is taken.'));
+    await profileForm();
+    await rename('Ann');
+    await userEvent.click(shape('Dart'));
+    await save();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That username is taken.');
+    expect(setRobotShape).not.toHaveBeenCalled();
+    expect(checked()).toEqual(['Dart']);
+  });
+
+  it('sends no shape when the form stops before the round trip', async () => {
+    await profileForm();
+    await rename('ab');
+    await userEvent.click(shape('Dart'));
+    await save();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Username must be 3 to 20 characters long.'
+    );
+    expect(setRobotShape).not.toHaveBeenCalled();
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('drops the pick on Cancel', async () => {
+    await profileForm('dart');
+    await userEvent.click(shape('Rover'));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(setRobotShape).not.toHaveBeenCalled();
+    expect(updateProfile).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+    expect(checked()).toEqual(['Dart']);
   });
 });
 

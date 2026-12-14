@@ -5,7 +5,7 @@
 //
 // The panel is opened by React state and dismissed by hand (outside click, Escape); the
 // dialogs are fixed overlays of the panel's own making.
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import type { Dispatch, ReactNode } from 'react';
 import { useTracker } from 'meteor/react-meteor-data';
 import {
@@ -19,6 +19,9 @@ import {
 import type { Panel, PanelAction } from '../../lib/accounts.ts';
 import { NAME_MAX } from '../../../both/displayName.ts';
 import { getUsername } from '../../../both/permissions.ts';
+import { DEFAULT_SHAPE, isRobotShape } from '../../../both/robotShapes.ts';
+import type { RobotShape } from '../../../both/robotShapes.ts';
+import { RobotShapeGroup } from '../game/RobotShapeGroup.tsx';
 import {
   changePassword,
   createUser,
@@ -30,6 +33,7 @@ import {
   resendVerificationEmail,
   resetPassword,
   resetToken,
+  setRobotShape,
   updateProfile,
 } from './accountsApi.ts';
 import type { Notice, ResetRequest } from './accountsApi.ts';
@@ -46,6 +50,7 @@ const PANEL =
 const LABEL = 'mb-2 block text-xs font-semibold tracking-[.08em] text-muted uppercase';
 const INPUT =
   'block h-9 w-full rounded-control border border-white/16 bg-raised px-2.5 text-sm text-white placeholder:text-muted focus:border-teal';
+const HINT = 'mt-2 mb-0 text-xs leading-normal text-muted';
 const BTN =
   'inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-control px-3 text-sm font-semibold';
 const PRIMARY = `${BTN} border-0 bg-brand text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)]`;
@@ -270,23 +275,31 @@ function SignInPanel({ panel, dispatch }: PanelProps) {
   );
 }
 
-// Edit profile: the Change password form's shape, with the username and the email. The
-// password field appears only while the email differs from the stored one, since only a new
-// address needs it. The server checks everything again; this only spares a round trip.
+// Edit profile: the Change password form's shape, with the username, the email and the
+// robot. The password field appears only while the email differs from the stored one, since
+// only a new address needs it. The server checks everything again; this only spares a round
+// trip.
 function EditProfileForm({ panel, dispatch }: PanelProps) {
   const user = useTracker(() => Meteor.user());
   // What the server compares against: an unchanged name is not checked again there, so a
   // name from before today's rule never blocks an email change — and not here either.
   const storedName = user?.profile?.name;
   const storedEmail = user?.emails?.[0]?.address ?? '';
+  // The shape the account draws as where players choose: Plow with none, or with one a later
+  // release dropped.
+  const storedShape = user?.profile?.robotShape;
+  const savedShape = isRobotShape(storedShape) ? storedShape : DEFAULT_SHAPE;
   const [username, setUsername] = useState(user ? getUsername(user) : '');
   const [email, setEmail] = useState(storedEmail);
   const [password, setPassword] = useState('');
+  const [shape, setShape] = useState<RobotShape | ''>(savedShape);
+  const shapeLabelId = useId();
+  const nameChanged = username.trim() !== storedName;
   const emailChanged = email.trim().toLowerCase() !== storedEmail.toLowerCase();
 
   const save = async () => {
     const invalid =
-      (username.trim() !== storedName ? validateUsername(username) : null) ??
+      (nameChanged ? validateUsername(username) : null) ??
       (emailChanged ? validateEmail(email) : null) ??
       (emailChanged && !password ? NEEDS_PASSWORD : null);
     if (invalid) {
@@ -294,11 +307,13 @@ function EditProfileForm({ panel, dispatch }: PanelProps) {
       return;
     }
     try {
-      const { verificationSent } = await updateProfile({
-        name: username,
-        email,
-        password: emailChanged ? password : '',
-      });
+      // Only for a new name or email: it is rate limited, as a way to guess a password, and a
+      // robot alone must not spend that.
+      const { verificationSent } =
+        nameChanged || emailChanged
+          ? await updateProfile({ name: username, email, password: emailChanged ? password : '' })
+          : { verificationSent: false };
+      if (shape !== savedShape) await setRobotShape({ shape });
       dispatch({ type: 'mode', mode: 'message' });
       dispatch({
         type: 'info',
@@ -359,6 +374,14 @@ function EditProfileForm({ panel, dispatch }: PanelProps) {
           />
         </div>
       )}
+      {/* mb-1 and the button's mt-3 put Save profile 16px under the hint. */}
+      <div className="mb-1">
+        <span id={shapeLabelId} className={LABEL}>
+          Your robot
+        </span>
+        <RobotShapeGroup labelledBy={shapeLabelId} checked={shape} onChoose={setShape} />
+        <p className={HINT}>For games where the owner lets players choose.</p>
+      </div>
       <Messages panel={panel} />
       <button type="submit" className={`${PRIMARY} mt-3`}>
         Save profile

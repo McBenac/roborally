@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// The lobby's player options: the owner's seat count and join request switch, and the two
-// answers everybody else reads. modalDialogs is mocked so a rejection's message is what gets
-// asserted.
+// The lobby's player options: the owner's seat count, robot shape and join request switch, and
+// the three answers everybody else reads. modalDialogs is mocked so a rejection's message is
+// what gets asserted.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,6 +43,7 @@ async function openLobby({
   boardName?: string;
   max_player?: number;
   joinRequestsClosed?: boolean;
+  robotShape?: string;
 } = {}) {
   // The fixture reads the document straight back, so there is always one.
   const game = (await insertGame({
@@ -60,7 +61,18 @@ async function openLobby({
 }
 
 const radio = (name: string) => screen.getByRole('radio', { name });
-const radios = () => screen.queryAllByRole('radio');
+// The Max players radios: the Robots group beside them has radios of its own.
+const radios = () => {
+  const group = screen.queryByRole('radiogroup', { name: 'Max players' });
+  return group ? within(group).queryAllByRole('radio') : [];
+};
+const shapeGroup = () => screen.getByRole('radiogroup', { name: 'Robots' });
+const noShapeGroup = () => screen.queryByRole('radiogroup', { name: 'Robots' }) === null;
+const shapeRadios = () => within(shapeGroup()).getAllByRole('radio');
+const checkedShapes = () =>
+  shapeRadios()
+    .filter((r) => r.getAttribute('aria-checked') === 'true')
+    .map((r) => r.textContent);
 const theSwitch = () => screen.queryByRole('switch', { name: 'Disable join requests' });
 const answer = (label: string) => screen.getByText(label).nextElementSibling;
 
@@ -275,5 +287,182 @@ describe('PlayerOptions for everybody else', () => {
     expect(radios()).toHaveLength(0);
     expect(answer('Max players')).toHaveTextContent('6');
     expect(answer('Join requests')).toHaveTextContent('Allowed');
+  });
+});
+
+describe('PlayerOptions robots, for the owner', () => {
+  it('offers "Player profile" and the four shapes under Max players, above the switch', async () => {
+    await openLobby();
+
+    renderAt(<PlayerOptions />);
+
+    expect(shapeRadios().map((r) => r.textContent)).toEqual([
+      'Player profile',
+      'Plow',
+      'Dart',
+      'Drop',
+      'Rover',
+    ]);
+    // Absent is "players choose".
+    expect(checkedShapes()).toEqual(['Player profile']);
+    const terms = screen.getAllByRole('term').map((term) => term.textContent);
+    expect(terms).toEqual(['Max players', 'Robots']);
+    const switchElement = screen.getByRole('switch', { name: 'Disable join requests' });
+    expect(
+      shapeGroup().compareDocumentPosition(switchElement) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it('names each tile by its shape and shows its White robot, a picture nobody can drag', async () => {
+    await openLobby();
+
+    renderAt(<PlayerOptions />);
+
+    for (const [name, shape] of [
+      ['Plow', 'plow'],
+      ['Dart', 'dart'],
+      ['Drop', 'drop'],
+      ['Rover', 'rover'],
+    ]) {
+      const picture = radio(name).querySelector('img');
+      expect(picture).toHaveAttribute('src', `/robots/${shape}/robot_4.svg`);
+      expect(picture).toHaveAttribute('alt', '');
+      expect(picture).toHaveAttribute('draggable', 'false');
+    }
+    expect(radio('Player profile').querySelector('img')).toBeNull();
+  });
+
+  it('checks the game’s shape, in the checked look', async () => {
+    await openLobby({ robotShape: 'dart' });
+
+    renderAt(<PlayerOptions />);
+
+    expect(checkedShapes()).toEqual(['Dart']);
+    expect(radio('Dart')).toHaveClass('bg-teal', 'text-navy');
+    expect(radio('Player profile')).toHaveClass('bg-transparent', 'text-white/70');
+    expect(radio('Dart')).toHaveAttribute('tabindex', '0');
+    expect(radio('Plow')).toHaveAttribute('tabindex', '-1');
+  });
+
+  // The board draws an unknown value as if none were set, so the option reads that way too.
+  it('checks "Player profile" for a shape this release does not know', async () => {
+    await openLobby({ robotShape: 'tank' });
+
+    renderAt(<PlayerOptions />);
+
+    expect(checkedShapes()).toEqual(['Player profile']);
+  });
+
+  it('sends the shape picked, and nothing for the one already checked', async () => {
+    const call = vi.spyOn(Meteor, 'callAsync').mockResolvedValue(undefined);
+    const game = await openLobby();
+    renderAt(<PlayerOptions />);
+
+    await userEvent.click(radio('Player profile'));
+    expect(call).not.toHaveBeenCalled();
+
+    await userEvent.click(radio('Rover'));
+    expect(call).toHaveBeenCalledWith('setGameRobotShape', { gameId: game._id, shape: 'rover' });
+  });
+
+  it('sends an empty shape for "Player profile"', async () => {
+    const call = vi.spyOn(Meteor, 'callAsync').mockResolvedValue(undefined);
+    const game = await openLobby({ robotShape: 'drop' });
+    renderAt(<PlayerOptions />);
+
+    await userEvent.click(radio('Player profile'));
+
+    expect(call).toHaveBeenCalledWith('setGameRobotShape', { gameId: game._id, shape: '' });
+  });
+
+  it('moves the choice with the arrow keys, wrapping', async () => {
+    const call = vi.spyOn(Meteor, 'callAsync').mockResolvedValue(undefined);
+    const game = await openLobby();
+    renderAt(<PlayerOptions />);
+    radio('Player profile').focus();
+
+    await userEvent.keyboard('{ArrowRight}');
+    expect(radio('Plow')).toHaveFocus();
+    expect(call).toHaveBeenLastCalledWith('setGameRobotShape', { gameId: game._id, shape: 'plow' });
+
+    // Back over "Player profile", which the stub still holds checked, and around to Rover.
+    await userEvent.keyboard('{ArrowUp}');
+    expect(radio('Player profile')).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(radio('Rover')).toHaveFocus();
+    expect(call).toHaveBeenLastCalledWith('setGameRobotShape', {
+      gameId: game._id,
+      shape: 'rover',
+    });
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('surfaces a refusal to the owner', async () => {
+    vi.spyOn(Meteor, 'callAsync').mockRejectedValue({ reason: 'Game already started.' });
+    await openLobby();
+    renderAt(<PlayerOptions />);
+
+    await userEvent.click(radio('Dart'));
+
+    await vi.waitFor(() => expect(modalAlert).toHaveBeenCalledWith('Game already started.'));
+  });
+
+  // setGameRobotShape does not care about the board.
+  it('keeps the shapes on a board the catalog lost', async () => {
+    await openLobby({ boardName: 'gone_board' });
+
+    renderAt(<PlayerOptions />);
+
+    expect(shapeRadios()).toHaveLength(5);
+  });
+
+  it('reads the answer once the game has started', async () => {
+    await openLobby({ started: true, robotShape: 'rover' });
+
+    renderAt(<PlayerOptions />);
+
+    expect(noShapeGroup()).toBe(true);
+    expect(answer('Robots')).toHaveTextContent('Rover');
+  });
+});
+
+describe('PlayerOptions robots, for everybody else', () => {
+  async function asGuest(robotShape?: string) {
+    const game = await openLobby({ ownerId: 'them', max_player: 4, robotShape });
+    await insertPlayer(game._id, { userId: 'me', name: 'me' });
+    renderAt(<PlayerOptions />);
+  }
+
+  it('reads "Player profile" with no picture, between Max players and Join requests', async () => {
+    await asGuest();
+
+    expect(noShapeGroup()).toBe(true);
+    expect(answer('Robots')).toHaveTextContent('Player profile');
+    expect(answer('Robots')?.querySelector('img')).toBeNull();
+    const pill = screen.getByText('Player profile');
+    expect(pill).toHaveClass('rounded-full', 'border-line', 'text-white');
+    expect(pill).not.toHaveClass('bg-teal');
+    const terms = screen.getAllByRole('term').map((term) => term.textContent);
+    expect(terms).toEqual(['Max players', 'Robots', 'Join requests']);
+  });
+
+  it('reads a set shape by name, its White robot to the left of the pill', async () => {
+    await asGuest('dart');
+
+    expect(answer('Robots')).toHaveTextContent('Dart');
+    const pill = screen.getByText('Dart');
+    expect(pill).toHaveClass('rounded-full', 'border-line', 'text-white');
+    const picture = pill.previousElementSibling;
+    expect(picture?.tagName).toBe('IMG');
+    expect(picture).toHaveAttribute('src', '/robots/dart/robot_4.svg');
+    expect(picture).toHaveAttribute('alt', '');
+    expect(picture).toHaveAttribute('draggable', 'false');
+  });
+
+  it('reads a shape this release does not know as "Player profile"', async () => {
+    await asGuest('tank');
+
+    expect(answer('Robots')).toHaveTextContent('Player profile');
+    expect(answer('Robots')?.querySelector('img')).toBeNull();
   });
 });

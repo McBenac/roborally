@@ -181,6 +181,17 @@
     }
   }
 
+  /* The not-found page's robot going down its pit. Only the start: the robot's own classes
+     are where it ends, so it rests there with no animation too. */
+  --animate-pit-fall: pit-fall 1.4s ease-in 0.3s backwards;
+  @keyframes pit-fall {
+    from {
+      scale: 1.1;
+      rotate: 0deg;
+      filter: none;
+    }
+  }
+
   /* Bootstrap's old $grid-breakpoints, kept: 768px is Tailwind's own md already; lg and xl
      are not. */
   --breakpoint-md: 48rem;

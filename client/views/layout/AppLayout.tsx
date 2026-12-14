@@ -7,6 +7,7 @@ import { useSubscribe, useTracker } from 'meteor/react-meteor-data';
 import { AccountsMenu } from '../accounts/AccountsMenu.tsx';
 import { useIsAdmin } from '../admin/useIsAdmin.ts';
 import { paths } from '../routes.ts';
+import { useRouteName } from '../useRouteParam.ts';
 import { Play } from '../icons/Play.tsx';
 import { UserNamesReady } from '../users/UserName.tsx';
 import { UsersPill } from '../users/UsersPill.tsx';
@@ -141,12 +142,14 @@ export function AppLayout() {
   // One subscription for every <UserName> on the page; one each would be one per chat line.
   // Made at sign-in, so its readiness never covers a feed the server has not sent yet.
   const namesLoading = useSubscribe(signedIn ? 'userNames' : undefined);
+  // No name is the route table's catch-all, whose page has a visitor's version of its own.
+  const known = useRouteName() !== undefined;
 
   return (
     // The page is laid out for 768px and up, as the viewport meta in client/main.html says.
     <div className="w-full min-w-[768px]">
       <Navbar signedIn={signedIn} />
-      {signedIn ? (
+      {signedIn || !known ? (
         <main className="page">
           <UserNamesReady.Provider value={!namesLoading()}>
             <Outlet />

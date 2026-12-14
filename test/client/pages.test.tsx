@@ -250,7 +250,47 @@ describe('the pages', () => {
     expect(screen.getByText('Loading...')).toBeVisible();
   });
 
-  it('shows the landing card on every route for a visitor', async () => {
+  describe('an address the route table does not know', () => {
+    it('is the not-found page, in the layout, with a way back to the games', () => {
+      const router = open('/nowhere');
+
+      expect(router.state.location.pathname).toBe('/nowhere');
+      expect(screen.getByText('404')).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Off the board' })).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Back to the games' })).toHaveAttribute('href', '/');
+      expect(screen.getByRole('link', { name: 'Games' })).toBeVisible();
+      expect(panels()).toHaveLength(1);
+    });
+
+    it('is the same page under /admin, with no admin strip', () => {
+      open('/admin/gamex');
+
+      expect(screen.getByRole('heading', { name: 'Off the board' })).toBeVisible();
+      expect(screen.queryByRole('navigation', { name: 'Admin screens' })).toBeNull();
+    });
+
+    it('draws a robot of any shape and color in the pit', () => {
+      open('/nowhere');
+
+      // Inside the panel: the footer's users pill draws robots of its own.
+      expect(document.querySelector('.panel img[src^="/robots/"]')!.getAttribute('src')).toMatch(
+        /^\/robots\/(plow|dart|drop|rover)\/robot_[0-7]\.svg$/
+      );
+    });
+
+    it('is the bare words for a visitor: no landing card, no robot, no way into the game', () => {
+      logout();
+
+      open('/admin/gamex');
+
+      expect(headings()).toEqual(['404 Not Found']);
+      expect(document.querySelector('.panel img')).toBeNull();
+      expect(document.querySelector('.panel a')).toBeNull();
+      expect(panels()).toHaveLength(1);
+    });
+  });
+
+  it('shows the landing card on every route it knows for a visitor', async () => {
     const game = (await insertGame({ started: true }))!;
     logout();
 

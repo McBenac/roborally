@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 // `relative` keeps the hidden checkbox inside the label, so focusing it scrolls nowhere else.
 const SWITCH =
-  'relative inline-flex h-9 cursor-pointer items-center gap-2.5 text-sm font-semibold text-white';
+  'relative inline-flex h-9 cursor-pointer items-center gap-2.5 text-sm font-semibold text-muted';
 // The checkbox is invisible, so the track carries its focus ring.
 const TRACK =
   'inline-flex h-[22px] w-10 items-center rounded-full p-0.5 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal';

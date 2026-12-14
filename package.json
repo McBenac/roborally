@@ -28,7 +28,7 @@
     "deck:shuffle": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/tools/deck-shuffle.mts"
   },
   "dependencies": {
-    "@babel/runtime": "^8.1.5",
+    "@babel/runtime": "^8.1.7",
     "@swc/helpers": "^0.5.24",
     "meteor-node-stubs": "^1.2.32",
     "react": "^19.3.1",

@@ -52,7 +52,7 @@ export function Tiles({ rows, showStart }: TilesProps) {
               ))}
               {tile.finish ? (
                 <div>
-                  <img className="board-item" src="/finish.png" draggable={false} />
+                  <img className="board-item finish" src="/finish.svg" draggable={false} />
                 </div>
               ) : null}
               {tile.checkpoint ? (

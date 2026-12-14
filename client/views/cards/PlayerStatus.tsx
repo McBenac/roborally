@@ -28,6 +28,8 @@ const PILL_DANGER = 'bg-danger';
 const CHIP =
   'inline-flex h-[26px] items-center rounded-full border border-line bg-raised px-2.5 text-xs';
 const META = 'flex items-center justify-center gap-1.5 text-xs whitespace-nowrap text-muted';
+// The trophy and the finish flag, where the next checkpoint's number would be.
+const GOAL = 'size-[30px]';
 const CHECKPOINT =
   'inline-flex h-5 w-5 items-center justify-center rounded-full bg-checkpoint text-xs leading-none font-bold text-white';
 
@@ -47,7 +49,7 @@ function NextCheckpoint({ player, checkpointCnt }: { player: Player; checkpointC
     return (
       <>
         <span>WINNER!</span>
-        <img className="h-[35px] w-[35px]" src="/trophy.png" alt="Trophy" draggable={false} />
+        <img className={GOAL} src="/trophy.svg" alt="Trophy" draggable={false} />
       </>
     );
   }
@@ -56,7 +58,7 @@ function NextCheckpoint({ player, checkpointCnt }: { player: Player; checkpointC
     <>
       <span>next</span>
       {headingForFinish ? (
-        <img className="h-[35px] w-[35px]" src="/finish.png" alt="the finish" draggable={false} />
+        <img className={GOAL} src="/finish.svg" alt="the finish" draggable={false} />
       ) : (
         <span className={CHECKPOINT}>
           {Math.min(checkpointCnt, player.visited_checkpoints + 1)}

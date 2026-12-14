@@ -88,7 +88,8 @@ describe('Tiles', () => {
 
     const { container } = render(<Tiles rows={row(tile)} showStart={false} />);
 
-    expect(container.querySelector('img[src="/finish.png"]')).toBeInTheDocument();
+    // `finish` is the stylesheet's hook to draw the flag smaller than the tile.
+    expect(container.querySelector('img[src="/finish.svg"]')).toHaveClass('board-item', 'finish');
   });
 
   it('draws start squares only up to the number of players the board takes', () => {

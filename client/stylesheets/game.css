@@ -72,6 +72,14 @@
       left: 0;
       width: var(--tile-size);
       height: var(--tile-size);
+
+      /* The flag fills its own picture, so on a tile it is drawn a little smaller, centered. */
+      &.finish {
+        top: calc(var(--tile-size) * 0.08);
+        left: calc(var(--tile-size) * 0.08);
+        width: calc(var(--tile-size) * 0.84);
+        height: calc(var(--tile-size) * 0.84);
+      }
     }
 
     div.checkpoint {

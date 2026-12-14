@@ -129,6 +129,18 @@
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* The start number's own face: Montserrat 500, the ten digits and nothing else. A family of
+   its own, so no other text can match it: under the name Montserrat a 500 face would also
+   take the digits of any text lighter than 600. */
+@font-face {
+  font-family: 'Montserrat Digits';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/montserrat-digits-500.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
 /* The approved design tokens. Names are Tailwind v4 theme keys, so `--color-navy` yields
    `bg-navy`, `text-navy`, `border-navy` and the rest.
 

@@ -117,14 +117,15 @@
       align-items: center;
       justify-content: center;
       color: white;
-      font-family: var(--font-display);
-      font-weight: 700;
-      font-size: calc(var(--tile-size) * 0.4);
+      /* A thinner face than the headings', digits only; the display face until it loads. */
+      font-family: 'Montserrat Digits', var(--font-display);
+      font-weight: 500;
+      font-size: calc(var(--tile-size) * 0.36);
       line-height: 1;
 
-      /* Two boards seat more than nine; at full size two digits touch the pad's green rim. */
+      /* Two boards seat more than nine; at full size two digits touch the gear's green ring. */
       &.two-digit {
-        font-size: calc(var(--tile-size) * 0.3);
+        font-size: calc(var(--tile-size) * 0.27);
       }
     }
 

@@ -1,13 +1,39 @@
-// Who has taken a seat, and how many the board wants. Replaces the `players` template. The
-// owner gets an X on every other seat, to remove that player.
+// Who has taken a seat, and how many the board wants. Replaces the `players` template. Each
+// seat shows its robot; the owner gets an X on every other seat, to remove that player.
 import { useFind, useSubscribe, useTracker } from 'meteor/react-meteor-data';
 import { GameState } from '../../../both/gamestate.ts';
+import { robotShapeFor } from '../../../both/robotShapes.ts';
 import { Games } from '../../../collections/games.ts';
 import { Players } from '../../../collections/players.ts';
 import { dismissPrompt, dismissState } from '../../lib/dismiss.ts';
+import { robotSrc } from '../../lib/robotPictures.ts';
 import { useRouteParam } from '../useRouteParam.ts';
+import { accountRobotShape } from '../users/robotShape.ts';
 import { UserName } from '../users/UserName.tsx';
 import { DismissButton, dismissAsync } from './DismissButton.tsx';
+
+// Only eight robot pictures exist, and a board can seat up to twelve: a later seat draws none.
+const ROBOT_PICTURES = 8;
+
+// The seat's robot as the board will draw it: the game's shape, else the account's own, read
+// live as the name beside it is. Decorative, since the name says who sits there.
+function SeatRobot({
+  robotId,
+  userId,
+  gameShape,
+}: {
+  robotId: number;
+  userId: string;
+  gameShape: string | undefined;
+}) {
+  const shape = useTracker(
+    () => robotShapeFor(gameShape, accountRobotShape(userId)),
+    [gameShape, userId]
+  );
+  return (
+    <img className="size-6 flex-none" src={robotSrc(robotId, { shape })} alt="" draggable={false} />
+  );
+}
 
 export function PlayerList() {
   const gameId = useRouteParam('_id');
@@ -44,6 +70,9 @@ export function PlayerList() {
                   programming: game.gamePhase === GameState.PHASE.PROGRAM,
                 })
               : 'hidden';
+            // The start hands out the robots in this order, so the place in the list is the
+            // color; a started game's row holds the one it got.
+            const robotId = player.robotId === undefined ? index : Number(player.robotId);
             return (
               <li
                 key={player._id}
@@ -52,6 +81,13 @@ export function PlayerList() {
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-muted">
                   {index + 1}
                 </span>
+                {robotId < ROBOT_PICTURES && (
+                  <SeatRobot
+                    robotId={robotId}
+                    userId={player.userId}
+                    gameShape={game?.robotShape}
+                  />
+                )}
                 <UserName userId={player.userId} name={player.name} />
                 {game && dismiss !== 'hidden' && (
                   <DismissButton

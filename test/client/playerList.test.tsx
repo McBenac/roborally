@@ -54,6 +54,47 @@ describe('PlayerList', () => {
     expect(seats[1]).toHaveTextContent('2spinbot');
   });
 
+  const robots = () =>
+    screen.getAllByRole('listitem').map((seat) => seat.querySelector('img')?.getAttribute('src'));
+
+  it("draws each seat's robot before the name: the list place's color, the account's shape", async () => {
+    const game = await openLobby();
+    await Meteor.users.insertAsync({ _id: 'her', profile: { name: 'twonky', robotShape: 'dart' } });
+    await Meteor.users.insertAsync({ _id: 'them', profile: { name: 'spinbot' } });
+    await insertPlayer(game._id, { userId: 'her', name: 'twonky' });
+    await insertPlayer(game._id, { userId: 'them', name: 'spinbot' });
+
+    renderAt(<PlayerList />);
+
+    // Plow for an account with no choice, as the board draws it.
+    expect(robots()).toEqual(['/robots/dart/robot_0.svg', '/robots/plow/robot_1.svg']);
+    const picture = screen.getAllByRole('listitem')[0].querySelector('img');
+    expect(picture).toHaveAttribute('alt', '');
+    expect(picture).toHaveAttribute('draggable', 'false');
+    expect(picture?.nextElementSibling).toHaveTextContent('twonky');
+  });
+
+  it("draws every seat in the game's shape when the owner set one", async () => {
+    const game = await openLobby({ robotShape: 'rover' });
+    await Meteor.users.insertAsync({ _id: 'her', profile: { name: 'twonky', robotShape: 'dart' } });
+    await insertPlayer(game._id, { userId: 'her', name: 'twonky' });
+    await insertPlayer(game._id, { userId: 'them', name: 'spinbot' });
+
+    renderAt(<PlayerList />);
+
+    expect(robots()).toEqual(['/robots/rover/robot_0.svg', '/robots/rover/robot_1.svg']);
+  });
+
+  it('draws the robot a started game gave the seat, and none past the eighth picture', async () => {
+    const game = await openLobby({ started: true });
+    await insertPlayer(game._id, { userId: 'me', name: 'twonky', robotId: '5' });
+    await insertPlayer(game._id, { userId: 'them', name: 'spinbot', robotId: '8' });
+
+    renderAt(<PlayerList />);
+
+    expect(robots()).toEqual(['/robots/plow/robot_5.svg', undefined]);
+  });
+
   it("shows a renamed player's current name, not the one the seat stored", async () => {
     const game = await openLobby();
     await Meteor.users.insertAsync({ _id: 'them', profile: { name: 'Spinner' } });

@@ -512,7 +512,7 @@ export const setGameRobotShape = createMethod({
     const author = getUsername(user);
     if (shape === '') {
       await Games.updateAsync(game._id, { $unset: { robotShape: '' } });
-      await game.chatAsync(`${author} let the players choose their robots`);
+      await game.chatAsync(`${author} set the robots to Player profile`);
     } else {
       await Games.updateAsync(game._id, { $set: { robotShape: shape } });
       await game.chatAsync(`${author} set every robot to ${ROBOT_SHAPE_NAMES[shape]}`);

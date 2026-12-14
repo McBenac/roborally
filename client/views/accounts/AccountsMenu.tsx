@@ -21,7 +21,7 @@ import { NAME_MAX } from '../../../both/displayName.ts';
 import { getUsername } from '../../../both/permissions.ts';
 import { DEFAULT_SHAPE, isRobotShape } from '../../../both/robotShapes.ts';
 import type { RobotShape } from '../../../both/robotShapes.ts';
-import { RobotShapeGroup } from '../game/RobotShapeGroup.tsx';
+import { RobotShapeGroup, ShapePicture } from '../game/RobotShapeGroup.tsx';
 import {
   changePassword,
   createUser,
@@ -380,7 +380,7 @@ function EditProfileForm({ panel, dispatch }: PanelProps) {
           Your robot
         </span>
         <RobotShapeGroup labelledBy={shapeLabelId} checked={shape} onChoose={setShape} />
-        <p className={HINT}>For games where the owner lets players choose.</p>
+        <p className={HINT}>For games with Robots set to Player profile.</p>
       </div>
       <Messages panel={panel} />
       <button type="submit" className={`${PRIMARY} mt-3`}>
@@ -642,6 +642,10 @@ export function AccountsMenu() {
     };
   }, [panel.open]);
 
+  // The robot the account draws as where players choose, as Edit profile shows it checked.
+  const storedShape = user?.profile?.robotShape;
+  const menuShape = isRobotShape(storedShape) ? storedShape : DEFAULT_SHAPE;
+
   // The spinner replaces the link, but never the panel: a round trip to the server flips
   // `Meteor.loggingIn()` on and off, and unmounting the form over it would drop the address
   // the user typed — leaving them to retype it after every refused password.
@@ -659,13 +663,15 @@ export function AccountsMenu() {
         <a
           id={user ? 'login-name-link' : 'login-sign-in-link'}
           ref={toggleRef}
-          className={`${TOGGLE} text-white/55 hover:text-white`}
+          className={`${TOGGLE} gap-2 text-white/55 hover:text-white`}
           href="#"
           onClick={(event) => {
             event.preventDefault();
             dispatch({ type: 'toggle', home: user ? 'menu' : 'signIn' });
           }}
         >
+          {/* Inside the link, so a click on the robot opens the menu as the name does. */}
+          {user && <ShapePicture shape={menuShape} className="size-6 flex-none" />}
           {user ? getUsername(user) : 'Sign in'}
         </a>
       )}

@@ -105,6 +105,8 @@ describe('AccountsMenu, logged out', () => {
     render(<AccountsMenu />);
 
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    // No account, no robot.
+    expect(screen.queryByRole('link', { name: 'Sign in' })?.querySelector('img')).toBeNull();
     expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
   });
 
@@ -352,6 +354,35 @@ describe('AccountsMenu, logged in', () => {
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['its chosen shape', { name: 'ben', robotShape: 'rover' }, '/robots/rover/robot_4.svg'],
+    ['Plow with no choice', { name: 'ben' }, '/robots/plow/robot_4.svg'],
+    [
+      'Plow for a shape this release does not know',
+      { name: 'ben', robotShape: 'tank' },
+      '/robots/plow/robot_4.svg',
+    ],
+  ])('draws the White robot in %s inside the link, left of the name', async (_, profile, src) => {
+    await signedIn({ profile });
+
+    // Decorative, so the link is still named by the username alone.
+    const link = screen.getByRole('link', { name: 'ben' });
+    const picture = link.querySelector('img');
+    expect(picture).toHaveAttribute('src', src);
+    expect(picture).toHaveAttribute('alt', '');
+    expect(picture).toHaveAttribute('draggable', 'false');
+    expect(link.firstChild).toBe(picture);
+  });
+
+  it('opens the menu after a click on the robot, as on the name', async () => {
+    await signedIn();
+
+    // The picture is in the link, so the query cannot miss it.
+    await userEvent.click(screen.getByRole('link', { name: 'ben' }).querySelector('img')!);
+
+    expect(screen.getByRole('button', { name: 'Edit profile' })).toBeVisible();
+  });
+
   it('falls back to the local part of the address with no stored name', async () => {
     await signedIn({ emails: [{ address: 'Ben@Example.com', verified: true }] });
 
@@ -574,7 +605,7 @@ describe('AccountsMenu edit profile, your robot', () => {
         .map((r) => r.textContent)
     ).toEqual(['Plow', 'Dart', 'Drop', 'Rover']);
     expect(checked()).toEqual(['Drop']);
-    expect(screen.getByText('For games where the owner lets players choose.')).toBeVisible();
+    expect(screen.getByText('For games with Robots set to Player profile.')).toBeVisible();
     for (const picture of group().querySelectorAll('img')) {
       expect(picture).toHaveAttribute('alt', '');
       expect(picture).toHaveAttribute('draggable', 'false');

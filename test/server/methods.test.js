@@ -1431,7 +1431,7 @@ describe('setGameRobotShape', () => {
     expect(await messages(gameId)).toEqual([
       'olga set every robot to Dart',
       'olga set every robot to Rover',
-      'olga let the players choose their robots',
+      'olga set the robots to Player profile',
     ]);
   });
 

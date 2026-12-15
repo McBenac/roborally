@@ -1,11 +1,12 @@
-// The games manager's right-hand panel: one game — its name, what state it is in, who sits in
-// it and whether they are here, the last few chat lines, which is where a parked game says why,
-// and the two actions. Each action but Rename asks first; a done one shows nothing, since the
+// The games manager's right-hand panel: one game — its name, what state it is in, a link to
+// its own page, who sits in it and whether they are here, the last few chat lines, which is
+// where a parked game says why, and the two actions. Each action but Rename asks first; a done one shows nothing, since the
 // list shows the result (the name or pill changes, or the row leaves), and a refusal is a modal
 // as the server worded it. The server checks each one again; what this hides is only what the
 // server would refuse.
 import { Fragment, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useFind, useSubscribe } from 'meteor/react-meteor-data';
 import { GAME_NAME_MAX } from '../../../both/gameName.ts';
 import { GameState } from '../../../both/gamestate.ts';
@@ -21,6 +22,7 @@ import { AdminPlayers } from './AdminGames.ts';
 import { AdminUsers } from './AdminUsers.ts';
 import { ChatLines } from '../chat/ChatLines.tsx';
 import { RelativeTime } from '../layout/RelativeTime.tsx';
+import { paths } from '../routes.ts';
 import { UserName } from '../users/UserName.tsx';
 import { StatusPill } from './StatusPill.tsx';
 import { WonBy } from './WonBy.tsx';
@@ -31,6 +33,8 @@ const KIND = 'mt-1 block text-xs font-semibold tracking-[.08em] text-muted upper
 const SECTION = 'mt-7 text-left';
 const FACTS = 'm-0 grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-2 text-sm';
 const TERM = 'text-muted';
+const LINK =
+  'text-teal no-underline hover:text-teal hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const LINE = 'flex items-center justify-between gap-3 rounded-control bg-raised px-3 py-2';
 const NOTE = 'm-0 text-sm text-muted';
 const HINT = 'mt-2 mb-0 text-xs text-muted';
@@ -120,6 +124,19 @@ export function AdminGameDetail({ game, onDeleted }: AdminGameDetailProps) {
     facts.push(['Result', <WonBy game={game} />]);
     if (game.stopped) facts.push(['Ended', <RelativeTime timestamp={game.stopped} />]);
   }
+  // Straight to the page the game is on: a started game's lobby only redirects to its board.
+  facts.push([
+    'Link',
+    status === 'waiting' ? (
+      <Link className={LINK} to={paths.lobby(game._id)}>
+        Open the lobby
+      </Link>
+    ) : (
+      <Link className={LINK} to={paths.board(game._id)}>
+        Open the board
+      </Link>
+    ),
+  ]);
 
   return (
     <div className="text-left">

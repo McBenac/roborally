@@ -12,17 +12,21 @@ import { GameOptions } from '../game/GameOptions.tsx';
 import { PlayerList } from '../game/PlayerList.tsx';
 import { PlayerOptions } from '../game/PlayerOptions.tsx';
 import { SelectedBoard } from '../game/SelectedBoard.tsx';
+import { useGameFeed } from '../game/useGameFeed.ts';
 import { Panel } from '../layout/Panel.tsx';
 import { paths } from '../routes.ts';
 import { useRouteParam } from '../useRouteParam.ts';
+import { NotFoundPage } from './NotFoundPage.tsx';
 
 export function LobbyPage() {
   const gameId = useRouteParam('_id');
-  useSubscribe('games');
+  const feed = useGameFeed(gameId);
   // The reader's own row tells `GameActions` the owner removed them.
   useSubscribe(gameId ? 'joinRequests' : undefined, gameId);
   const started = useTracker(() => Boolean(gameId && Games.findOne(gameId)?.started), [gameId]);
 
+  // A game removed under the reader stays this page's: `GameActions` says so and goes home.
+  if (feed === 'missing') return <NotFoundPage />;
   if (started && gameId) return <Navigate to={paths.board(gameId)} replace />;
 
   return (

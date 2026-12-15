@@ -316,12 +316,14 @@ describe('GameActions', () => {
     expect(modalAlert).not.toHaveBeenCalled();
   });
 
-  it('returns to the list without a notice when the id names no game', async () => {
+  // The page draws its 404 for such an id; this panel used to send the reader to the list.
+  it('goes nowhere and says nothing when the id names no game', async () => {
     setRoute('/games/never-existed');
 
-    renderAt(<GameActions />);
+    const { container } = renderAt(<GameActions />);
 
-    await vi.waitFor(() => expect(navigations_()).toEqual(['/']));
+    expect(container).toBeEmptyDOMElement();
+    expect(navigations_()).toEqual([]);
     expect(modalAlert).not.toHaveBeenCalled();
   });
 });

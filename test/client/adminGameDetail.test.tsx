@@ -114,6 +114,7 @@ describe('the game panel', () => {
       Created: '1 hour ago',
       Turn: '4 · play, lasers',
       'Last move': '5 minutes ago',
+      Link: 'Open the board',
     });
   });
 
@@ -142,6 +143,43 @@ describe('the game panel', () => {
       'Timed rounds': 'Off',
       Owner: 'ann',
       Created: '1 hour ago',
+      Link: 'Open the lobby',
+    });
+  });
+
+  // The page the game is on now: a started game's lobby would only redirect to its board.
+  describe('links to the game, last under Details', () => {
+    const link = () => within(document.querySelector('dl')!).getByRole('link');
+
+    it("goes to a waiting game's lobby", async () => {
+      const doc = game({ started: false, gamePhase: 'waiting', lastStepAt: null });
+      await openOn(doc);
+
+      expect(link()).toHaveTextContent('Open the lobby');
+      expect(link()).toHaveAttribute('href', `/games/${doc._id}`);
+    });
+
+    it.each([
+      ['live', {}],
+      ['parked', { gamePhase: 'program', resumeAttempts: 3 }],
+      ['ended', { gamePhase: 'game ended', winner: 'bob', stopped: Date.now() - 10 * MINUTE }],
+    ])("goes to a %s game's board", async (_, fields) => {
+      const doc = game(fields);
+      await openOn(doc);
+
+      expect(link()).toHaveTextContent('Open the board');
+      expect(link()).toHaveAttribute('href', `/board/${doc._id}`);
+      expect(Object.keys(facts()).at(-1)).toBe('Link');
+    });
+
+    it('opens the page in place, with the games manager one step back', async () => {
+      const doc = game();
+      const router = await openOn(doc);
+
+      fireEvent.click(link());
+
+      await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/board/${doc._id}`));
+      expect(router.state.historyAction).toBe('PUSH');
     });
   });
 

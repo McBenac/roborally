@@ -15,6 +15,13 @@ Meteor.publish('games', function () {
   return Games.find({}, { limit: 10, sort: { submitted: -1 }, fields: { segmentSnapshot: 0 } });
 });
 
+// One game by id, for a page whose game is older than the ten above. The same projection,
+// so the two feeds are one document to the client, whichever sends it.
+Meteor.publish('game', function (gameId: string) {
+  checkArgs({ gameId }, gameIdOnly);
+  return Games.find({ _id: gameId }, { fields: { segmentSnapshot: 0 } });
+});
+
 Meteor.publish('chat', async function (gameId: string) {
   checkArgs({ gameId }, gameIdOnly);
   const size = Math.max(0, (await Chat.find({ gameId }).countAsync()) - 100);

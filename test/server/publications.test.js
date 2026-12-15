@@ -39,6 +39,7 @@ describe('publication registration', () => {
       'adminUsers',
       'cards',
       'chat',
+      'game',
       'games',
       'highscores',
       'joinRequests',
@@ -89,6 +90,44 @@ describe('games', () => {
     });
 
     const [published] = (await runPublication('games')).fetch();
+
+    expect(published.segmentSnapshot).toBeUndefined();
+    expect(published).toMatchObject({ name: 'only', step: 4 });
+  });
+});
+
+// The feed for a page whose game is older than the ten above.
+describe('game', () => {
+  it('publishes the one game asked for, however old, and no other', async () => {
+    const ids = [];
+    for (let i = 0; i < 12; i++) {
+      ids.push(await Games.insertAsync({ name: `game ${i}`, submitted: 1000 + i }));
+    }
+    // The oldest: `games` stopped sending it two games ago.
+    const newest = (await runPublication('games')).fetch().map((g) => g._id);
+    expect(newest).not.toContain(ids[0]);
+
+    const games = (await runPublication('game', {}, ids[0])).fetch();
+
+    expect(games.map((g) => g.name)).toEqual(['game 0']);
+  });
+
+  it('publishes nothing for an id that names no game', async () => {
+    await Games.insertAsync({ name: 'only', submitted: 1 });
+
+    expect((await runPublication('game', {}, 'no-such-game')).fetch()).toEqual([]);
+  });
+
+  // The same projection as `games`, so the two are one document to the client.
+  it('withholds the segment snapshot and keeps the rest of the document', async () => {
+    const gameId = await Games.insertAsync({
+      name: 'only',
+      submitted: 1,
+      step: 4,
+      segmentSnapshot: { segment: 'play', players: [{ _id: 'p1' }] },
+    });
+
+    const [published] = (await runPublication('game', {}, gameId)).fetch();
 
     expect(published.segmentSnapshot).toBeUndefined();
     expect(published).toMatchObject({ name: 'only', step: 4 });

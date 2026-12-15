@@ -12,8 +12,22 @@ export const useFind = (factory) => factory()?.fetch() ?? null;
 // effect has to tell "the game has not arrived yet" from "there is no such game", and that is
 // the only thing the flag is for.
 let loading = false;
-export const useSubscribe = () => () => loading;
+// Which feeds a render asked for, for the one hook whose job is to ask for a feed or not.
+let asked = [];
+export const useSubscribe = (name, ...args) => {
+  if (name) asked.push([name, ...args]);
+  return () => loading;
+};
 
 export function setSubscriptionsLoading(value) {
   loading = value;
+}
+
+/** Every feed asked for since the last reset, name first, once per render that asked. */
+export function subscriptions_() {
+  return asked.map((entry) => [...entry]);
+}
+
+export function resetSubscriptions() {
+  asked = [];
 }

@@ -4,10 +4,11 @@
 // FlowRouter actions used to own. Mounted through the real route table in a memory router,
 // so a test drives a URL and reads the page that comes out.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { routes } from '../../client/views/router.tsx';
+import { Games } from '../../collections/games.ts';
 import {
   JOIN_REQUEST_STATUS,
   JoinRequests,
@@ -31,6 +32,10 @@ function open(path: string) {
   render(<RouterProvider router={router} />);
   return router;
 }
+
+// The stubbed hooks read once, so a test that changes a collection re-renders the page itself.
+const refresh = (router: ReturnType<typeof open>) => act(() => router.revalidate());
+const notFound = () => screen.queryByRole('heading', { name: 'Off the board' });
 
 const headings = () => screen.getAllByRole('heading').map((h) => h.textContent);
 const rightPanel = () => document.querySelector('.right-panel')!;
@@ -144,11 +149,24 @@ describe('the pages', () => {
       expect(screen.queryByRole('tablist')).toBeNull();
     });
 
-    it('sends an unknown game home, replacing the entry', () => {
+    it('is the not-found page for an id that names no game', () => {
       const router = open('/select/no-such-game');
+
+      expect(router.state.location.pathname).toBe('/select/no-such-game');
+      expect(notFound()).toBeVisible();
+    });
+
+    it('sends a game removed under the reader home, replacing the entry', async () => {
+      const game = (await insertGame({ started: false }))!;
+      const router = open(`/select/${game._id}`);
+      expect(screen.getByRole('tablist')).toBeVisible();
+
+      await Games.removeAsync(game._id);
+      await refresh(router);
 
       expect(router.state.location.pathname).toBe('/');
       expect(router.state.historyAction).toBe('REPLACE');
+      expect(notFound()).toBeNull();
     });
 
     it('redirects to the board once the game has started', async () => {
@@ -234,12 +252,44 @@ describe('the pages', () => {
   });
 
   // A game everyone left is removed, and whoever still watches its board goes to the list.
-  it('/board/:id sends a game that is gone to the list, replacing the entry', () => {
-    const router = open('/board/no-such-game');
+  it('/board/:id sends a game removed under the reader to the list, replacing the entry', async () => {
+    const game = (await insertGame({ userId: 'them' }))!;
+    const router = open(`/board/${game._id}`);
+    expect(document.getElementById('board')).not.toBeNull();
+
+    await Games.removeAsync(game._id);
+    await refresh(router);
 
     expect(router.state.location.pathname).toBe('/');
     expect(router.state.historyAction).toBe('REPLACE');
+    expect(notFound()).toBeNull();
   });
+
+  // A typed or stale address: no game by that id in the ten newest, and none by the id.
+  it.each(['/games/no-such-game', '/select/no-such-game', '/board/no-such-game'])(
+    '%s is the not-found page, at its own address',
+    (path) => {
+      const router = open(path);
+
+      expect(router.state.location.pathname).toBe(path);
+      expect(screen.getByText('404')).toBeVisible();
+      expect(notFound()).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Back to the games' })).toHaveAttribute('href', '/');
+      expect(panels()).toHaveLength(1);
+    }
+  );
+
+  it.each(['/games/not-here-yet', '/select/not-here-yet', '/board/not-here-yet'])(
+    '%s is not the not-found page while a feed could still bring the game',
+    (path) => {
+      setSubscriptionsLoading(true);
+
+      const router = open(path);
+
+      expect(router.state.location.pathname).toBe(path);
+      expect(notFound()).toBeNull();
+    }
+  );
 
   it('/board/:id holds the board on Loading while the subscriptions are in flight', () => {
     setSubscriptionsLoading(true);

@@ -1,7 +1,8 @@
 // The lobby's action panel: who made the game, and the join / start / leave / cancel
 // buttons. Replaces the `gamePageActions` template, whose `onCreated` autorun also owned
 // the redirect off a cancelled lobby — see the effect below. Its other redirect, to the
-// board once the game starts, is the route's (LobbyPage) and is not repeated here.
+// board once the game starts, is the route's (LobbyPage) and is not repeated here; nor is
+// an id that names no game, which is the page's 404.
 import { useEffect, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { useNavigate } from 'react-router';
@@ -18,6 +19,7 @@ import { modalAlert, modalConfirm } from '../../helper/modalDialogs.ts';
 import { paths } from '../routes.ts';
 import { useRouteParam } from '../useRouteParam.ts';
 import { UserName } from '../users/UserName.tsx';
+import { useGameFeed } from './useGameFeed.ts';
 
 const BTN =
   'inline-flex items-center justify-center rounded-control px-4 font-semibold no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
@@ -33,7 +35,7 @@ const GHOST = 'border border-white/22 text-white hover:border-white/40 hover:bg-
 export function GameActions() {
   const gameId = useRouteParam('_id');
   const navigate = useNavigate();
-  const gamesLoading = useSubscribe('games')();
+  const feed = useGameFeed(gameId);
   useSubscribe(gameId ? 'players' : undefined, gameId);
   // The page's own subscription, for its loading flag: the reader's row comes with it.
   const requestsLoading = useSubscribe(gameId ? 'joinRequests' : undefined, gameId)();
@@ -54,23 +56,16 @@ export function GameActions() {
     return Boolean(JoinRequests.findOne({ _id, status: JOIN_REQUEST_STATUS.DISMISSED }));
   }, [gameId, userId]);
 
-  // The `gamePageActions.onCreated` autorun. `gameLoaded` is its latch — a game that has
-  // not arrived yet must not read as a cancelled one — and `redirected` is its
-  // `computation.stop()`, so a re-render inside the same navigation cannot fire twice.
-  const gameLoaded = useRef(false);
+  // The `gamePageActions.onCreated` autorun. `gone` is its latch, kept by the feed: only a
+  // game that was here and is in neither feed now reads as a cancelled one. `redirected` is
+  // its `computation.stop()`, so a re-render inside the same navigation cannot fire twice.
   const redirected = useRef(false);
   useEffect(() => {
-    if (!gameId || redirected.current) return;
-    if (game) gameLoaded.current = true;
-
-    if (!game && !gamesLoading) {
-      // Cancelled under the reader, or an id that names no game the publication sends —
-      // which the route's own `waitOn` guard used to catch before this page rendered.
-      redirected.current = true;
-      navigate(paths.gameList());
-      if (gameLoaded.current) modalAlert('The game was canceled.');
-    }
-  }, [gameId, game, gamesLoading, navigate]);
+    if (feed !== 'gone' || redirected.current) return;
+    redirected.current = true;
+    navigate(paths.gameList());
+    modalAlert('The game was canceled.');
+  }, [feed, navigate]);
 
   if (!game) return null;
 

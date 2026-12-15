@@ -143,18 +143,14 @@ test('a new player signs up, creates a game and plays a register', async ({ page
       'true'
     );
     await expect(page.getByText('All players, 60 seconds to program.')).toBeVisible();
-    await expect(
-      page.locator('.messages .system', { hasText: 'chose 60-second rounds' })
-    ).toBeVisible();
 
     await rounds.getByRole('radio', { name: 'Off' }).click();
     await expect(rounds.getByRole('radio', { name: 'Off' })).toHaveAttribute(
       'aria-checked',
       'true'
     );
-    await expect(
-      page.locator('.messages .system', { hasText: 'turned timed rounds off' })
-    ).toBeVisible();
+    // An option change says nothing in the chat: the start lists the options, once.
+    await expect(page.locator('.messages .system', { hasText: 'rounds' })).toHaveCount(0);
   });
 
   await test.step('start the game', async () => {
@@ -165,6 +161,13 @@ test('a new player signs up, creates a game and plays a register', async ({ page
     await expect(page.locator('.robot.r0')).toBeVisible();
     // Dealing is ~0.5 s of server-side sleeps before the program phase opens.
     await expect(page.locator('.right-panel h3', { hasText: 'Program cards' })).toBeVisible();
+    // The options the game started with, in one chat line: timed rounds went back to Off.
+    await expect(
+      page.locator('.messages .system', {
+        hasText:
+          'Game started — Timed rounds: Off, Max players: 8, Robots: Player profile, Join requests: Allowed',
+      })
+    ).toBeVisible();
 
     // The two stylesheet layers that only apply once a board is on screen.
     // game.css positions the board; `--tile-size` is then set on it by board.js from

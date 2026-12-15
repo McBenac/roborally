@@ -1030,7 +1030,8 @@ describe('setTimedRounds', () => {
     expect(await messages(gameId)).toEqual([]);
   });
 
-  it('turns the option on, changes its length, and turns it off, a chat line each', async () => {
+  // The start's one line lists the options; a change in the lobby says nothing.
+  it('turns the option on, changes its length, and turns it off, with no chat line', async () => {
     const owner = await loginAs({ profile: { name: 'Ben' } });
     const gameId = await Games.insertAsync({
       userId: owner._id,
@@ -1052,11 +1053,7 @@ describe('setTimedRounds', () => {
     await call('setTimedRounds', { gameId, timedRounds: false, roundSeconds: 90 });
     expect(await options()).toEqual({ timedRounds: false, roundSeconds: 90 });
 
-    expect(await messages(gameId)).toEqual([
-      'Ben chose 30-second rounds',
-      'Ben chose 90-second rounds',
-      'Ben turned timed rounds off',
-    ]);
+    expect(await messages(gameId)).toEqual([]);
   });
 
   // Nobody sees the length of a game that is not timed.
@@ -1182,7 +1179,7 @@ describe('setMaxPlayers', () => {
     expect(await messages(gameId)).toEqual([]);
   });
 
-  it('writes the number into both fields, as low as the seated count, a chat line each', async () => {
+  it('writes the number into both fields, as low as the seated count, with no chat line', async () => {
     const gameId = await lobby({}, 3);
 
     await call('setMaxPlayers', { gameId, maxPlayers: 3 });
@@ -1191,7 +1188,7 @@ describe('setMaxPlayers', () => {
     await call('setMaxPlayers', { gameId, maxPlayers: 5 });
     expect(await seats(gameId)).toEqual({ seatCap: 5, max_player: 5 });
 
-    expect(await messages(gameId)).toEqual(['Ben set the seats to 3', 'Ben set the seats to 5']);
+    expect(await messages(gameId)).toEqual([]);
   });
 
   // Bounded by `max_player` instead, a number once lowered could never go up again.
@@ -1232,7 +1229,6 @@ describe('setMaxPlayers', () => {
     await call('setMaxPlayers', { gameId, maxPlayers });
 
     expect(await seats(gameId)).toEqual({ seatCap: maxPlayers, max_player: maxPlayers });
-    expect(await messages(gameId)).toEqual([`Ben set the seats to ${maxPlayers}`]);
   });
 });
 
@@ -1282,7 +1278,7 @@ describe('setJoinRequests', () => {
     expect(await messages()).toEqual([]);
   });
 
-  it('turns requests off and on again, a chat line each', async () => {
+  it('turns requests off and on again, with no chat line', async () => {
     const gameId = await lobby();
 
     await call('setJoinRequests', { gameId, closed: true });
@@ -1291,10 +1287,7 @@ describe('setJoinRequests', () => {
     await call('setJoinRequests', { gameId, closed: false });
     expect(await closed(gameId)).toBe(false);
 
-    expect(await messages(gameId)).toEqual([
-      'olga disabled join requests',
-      'olga allowed join requests',
-    ]);
+    expect(await messages(gameId)).toEqual([]);
   });
 
   // Absent is open, so allowing a game that never had the field changes nothing.
@@ -1415,7 +1408,7 @@ describe('setGameRobotShape', () => {
     });
   });
 
-  it('sets a shape, changes it, and lets the players choose again, a chat line each', async () => {
+  it('sets a shape, changes it, and lets the players choose again, with no chat line', async () => {
     const gameId = await lobby();
 
     await call('setGameRobotShape', { gameId, shape: 'dart' });
@@ -1428,25 +1421,15 @@ describe('setGameRobotShape', () => {
     await call('setGameRobotShape', { gameId, shape: '' });
     expect(await stored(gameId)).toBe('absent');
 
-    expect(await messages(gameId)).toEqual([
-      'olga set every robot to Dart',
-      'olga set every robot to Rover',
-      'olga set the robots to Player profile',
-    ]);
+    expect(await messages(gameId)).toEqual([]);
   });
 
-  it.each([
-    ['plow', 'Plow'],
-    ['dart', 'Dart'],
-    ['drop', 'Drop'],
-    ['rover', 'Rover'],
-  ])('names %s by its display name', async (shape, name) => {
+  it.each(['plow', 'dart', 'drop', 'rover'])('stores %s', async (shape) => {
     const gameId = await lobby();
 
     await call('setGameRobotShape', { gameId, shape });
 
     expect(await stored(gameId)).toBe(shape);
-    expect(await messages(gameId)).toEqual([`olga set every robot to ${name}`]);
   });
 
   // Absent is "players choose", so choosing it for a game without the field changes nothing.
@@ -1635,26 +1618,96 @@ describe('startGame', () => {
       // persisted as the *string* index, and existing documents rely on that.
       expect(player.robotId).toBe(String(i));
     });
-    expect(await messages(gameId)).toEqual(['Game started']);
+    // A game with no option field at all: every option reads as its default.
+    expect(await messages(gameId)).toEqual([
+      'Game started — Timed rounds: Off, Max players: 8, Robots: Player profile, Join requests: Allowed',
+    ]);
     expect(nextPhase).toHaveBeenCalledWith(gameId);
   });
 
-  // The lobby is gone once the game starts, so the chat is where the mode is on record.
-  it.each([30, 60, 90])('says so in the chat when the game has %i-second rounds', async (n) => {
-    vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
-    const user = await loginAs();
-    const game = await insertGame({
-      userId: user._id,
-      gamePhase: GameState.PHASE.IDLE,
-      started: false,
-      timedRounds: true,
-      roundSeconds: n,
+  // The lobby is gone once the game starts, and no option change says anything in the chat,
+  // so the start's one line is where the options are on record: the lobby's labels and answers.
+  describe('lists the options in its chat line', () => {
+    async function startedWith(options) {
+      vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+      const user = await loginAs();
+      const game = await insertGame({
+        userId: user._id,
+        gamePhase: GameState.PHASE.IDLE,
+        started: false,
+        ...options,
+      });
+      await insertPlayer(game._id, { userId: 'a', name: 'a' });
+
+      await call('startGame', { gameId: game._id });
+
+      return messages(game._id);
+    }
+    const line = (...options) => [`Game started — ${options.join(', ')}`];
+    const DEFAULTS = {
+      rounds: 'Timed rounds: Off',
+      seats: 'Max players: 8',
+      robots: 'Robots: Player profile',
+      requests: 'Join requests: Allowed',
+    };
+    const lineWith = (changed) => line(...Object.values({ ...DEFAULTS, ...changed }));
+
+    it('says every option once, in the order of the lobby, when none was changed', async () => {
+      expect(await startedWith({})).toEqual(lineWith({}));
     });
-    await insertPlayer(game._id, { userId: 'a', name: 'a' });
 
-    await call('startGame', { gameId: game._id });
+    it.each([30, 60, 90])('says the length of %i-second rounds', async (n) => {
+      expect(await startedWith({ timedRounds: true, roundSeconds: n })).toEqual(
+        lineWith({ rounds: `Timed rounds: ${n} seconds` })
+      );
+    });
 
-    expect(await messages(game._id)).toEqual([`Game started — ${n}-second rounds`]);
+    // Off keeps the stored length, which nobody sees.
+    it('says Off for an untimed game, whatever length it keeps', async () => {
+      expect(await startedWith({ timedRounds: false, roundSeconds: 90 })).toEqual(lineWith({}));
+    });
+
+    it('says the number of seats every reader uses, max_player', async () => {
+      expect(await startedWith({ seatCap: 3, max_player: 3 })).toEqual(
+        lineWith({ seats: 'Max players: 3' })
+      );
+    });
+
+    it.each([
+      ['plow', 'Plow'],
+      ['dart', 'Dart'],
+      ['drop', 'Drop'],
+      ['rover', 'Rover'],
+    ])("names the owner's shape %s by its display name", async (robotShape, name) => {
+      expect(await startedWith({ robotShape })).toEqual(lineWith({ robots: `Robots: ${name}` }));
+    });
+
+    // The lobby reads such a value as unset, and so does every robot.
+    it('says Player profile for a shape that is no longer one', async () => {
+      expect(await startedWith({ robotShape: 'tank' })).toEqual(lineWith({}));
+    });
+
+    it('says Disabled when the owner closed join requests', async () => {
+      expect(await startedWith({ joinRequestsClosed: true })).toEqual(
+        lineWith({ requests: 'Join requests: Disabled' })
+      );
+      expect(await startedWith({ joinRequestsClosed: false })).toEqual(lineWith({}));
+    });
+
+    it('says all four as the owner set them', async () => {
+      expect(
+        await startedWith({
+          timedRounds: true,
+          roundSeconds: 60,
+          seatCap: 4,
+          max_player: 4,
+          robotShape: 'rover',
+          joinRequestsClosed: true,
+        })
+      ).toEqual([
+        'Game started — Timed rounds: 60 seconds, Max players: 4, Robots: Rover, Join requests: Disabled',
+      ]);
+    });
   });
 
   // A double-clicked start. Both calls place the robots (the same positions, twice) and

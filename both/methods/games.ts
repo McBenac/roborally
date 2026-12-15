@@ -400,7 +400,8 @@ export const selectBoard = createMethod({
 });
 
 // The same lifetime as the board: the owner's to change until the start. A plain write, not
-// a claim — nothing drives an unstarted game.
+// a claim — nothing drives an unstarted game. No chat line, here or in the three option
+// methods below: `startGame` lists the options the game starts with, once.
 export const setTimedRounds = createMethod({
   name: 'setTimedRounds',
   validate: checkArgsWith(schemas.setTimedRounds),
@@ -417,17 +418,10 @@ export const setTimedRounds = createMethod({
     if (!isRoundSeconds(roundSeconds)) {
       throw new Meteor.Error(400, 'Rounds must be 30, 60 or 90 seconds.');
     }
-    // A double click or a stale tab: nothing changes, so nothing is written or announced.
+    // A double click or a stale tab: nothing changes, so nothing is written.
     if (game.timedRounds === timedRounds && game.roundSeconds === roundSeconds) return;
 
     await Games.updateAsync(game._id, { $set: { timedRounds, roundSeconds } });
-    // Only what a player can see: a length picked while the option is off shows nowhere.
-    const author = getUsername(user);
-    if (timedRounds) {
-      await game.chatAsync(`${author} chose ${roundSeconds}-second rounds`);
-    } else if (game.timedRounds) {
-      await game.chatAsync(`${author} turned timed rounds off`);
-    }
   },
 });
 
@@ -460,7 +454,6 @@ export const setMaxPlayers = createMethod({
     if (game.seatCap === maxPlayers) return;
 
     await Games.updateAsync(game._id, { $set: { seatCap: maxPlayers, max_player: maxPlayers } });
-    await game.chatAsync(`${getUsername(user)} set the seats to ${maxPlayers}`);
   },
 });
 
@@ -483,8 +476,6 @@ export const setJoinRequests = createMethod({
     if ((game.joinRequestsClosed ?? false) === closed) return;
 
     await Games.updateAsync(game._id, { $set: { joinRequestsClosed: closed } });
-    const author = getUsername(user);
-    await game.chatAsync(`${author} ${closed ? 'disabled' : 'allowed'} join requests`);
   },
 });
 
@@ -509,16 +500,27 @@ export const setGameRobotShape = createMethod({
     // Absent is "players choose".
     if ((game.robotShape ?? '') === shape) return;
 
-    const author = getUsername(user);
     if (shape === '') {
       await Games.updateAsync(game._id, { $unset: { robotShape: '' } });
-      await game.chatAsync(`${author} set the robots to Player profile`);
     } else {
       await Games.updateAsync(game._id, { $set: { robotShape: shape } });
-      await game.chatAsync(`${author} set every robot to ${ROBOT_SHAPE_NAMES[shape]}`);
     }
   },
 });
+
+// The start's chat line: the lobby's four options in the lobby's own labels and answers. The
+// lobby is gone once the game starts, so the chat is where they are on record. Commas, not
+// dots: the chat draws a dot before every system line, and a wrapped line read as a new one.
+function startLine(game: Game) {
+  const options = [
+    `Timed rounds: ${game.timedRounds ? `${game.roundSeconds} seconds` : 'Off'}`,
+    `Max players: ${game.max_player}`,
+    // A value a later release dropped draws every robot as if unset, so it reads that way.
+    `Robots: ${isRobotShape(game.robotShape) ? ROBOT_SHAPE_NAMES[game.robotShape] : 'Player profile'}`,
+    `Join requests: ${game.joinRequestsClosed ? 'Disabled' : 'Allowed'}`,
+  ];
+  return `Game started — ${options.join(', ')}`;
+}
 
 export const startGame = createMethod({
   name: 'startGame',
@@ -570,9 +572,7 @@ export const startGame = createMethod({
       player.start = start;
       await player.saveAsync();
     }
-    await game.chatAsync(
-      game.timedRounds ? `Game started — ${game.roundSeconds}-second rounds` : 'Game started'
-    );
+    await game.chatAsync(startLine(game));
     await GameState.nextGamePhaseAsync(gameId);
   },
 });

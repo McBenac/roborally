@@ -171,12 +171,13 @@ export class Game {
   // Put players, cards and deck back to where the current segment started. Whole-document
   // writes, so a field the crashed run added is gone again too. A document that no longer
   // exists (a player who left mid-turn) is skipped, never re-inserted. A player or cards row
-  // younger than the snapshot is removed: the only ones are the seats the deal gives an
-  // approved guest after the DEAL claim took the snapshot, and the replayed deal gives them
-  // again — kept, that robot's first hand would be in its row and in the restored deck at
-  // once. When the segment started with no deck at all — the very first deal — any deck the
-  // crashed run created is removed, so the replayed deal builds a fresh full one instead of
-  // dealing from a deck that already handed out cards the restored hands no longer hold.
+  // younger than the snapshot is removed: the seats the deal gives an approved guest after
+  // the DEAL claim took the snapshot, which the replayed deal gives again — kept, that robot's
+  // first hand would be in its row and in the restored deck at once — and a seat taken while
+  // the players program that the PLAY claim beat, which is going again anyway. When the
+  // segment started with no deck at all — the very first deal — any deck the crashed run
+  // created is removed, so the replayed deal builds a fresh full one instead of dealing from
+  // a deck that already handed out cards the restored hands no longer hold.
   async restoreSnapshotAsync() {
     // The one place the snapshot's shape is asserted rather than derived, because the
     // schema says `Any` on the field on purpose. Not `| undefined`: the only caller,

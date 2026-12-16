@@ -46,11 +46,11 @@ const RESPAWN_PHASE = {
   CHOOSE_DIRECTION: 'choose direction',
 } as const;
 
-// The four dispatchers and the respawn answers are attached with `Object.assign` at the foot
-// of this file, so tsc sees only the literal below and none of them — the same gap
-// `GameLogicSurface` fills in gamelogic.ts. Naming them here is what every `GameState.*Async`
-// call in this module, collections/games.ts, cardlogic.ts and the methods checks against;
-// it cannot catch one later dropped from the `Object.assign`.
+// The four dispatchers, the respawn answers and the seat taken in PROGRAM are attached with
+// `Object.assign` at the foot of this file, so tsc sees only the literal below and none of
+// them — the same gap `GameLogicSurface` fills in gamelogic.ts. Naming them here is what every
+// `GameState.*Async` call in this module, collections/games.ts, cardlogic.ts and the methods
+// checks against; it cannot catch one later dropped from the `Object.assign`.
 interface GameStateSurface {
   PHASE: typeof PHASE;
   PLAY_PHASE: typeof PLAY_PHASE;
@@ -63,6 +63,7 @@ interface GameStateSurface {
   faceAsync: typeof faceAsync;
   scheduleRespawnTimeout: typeof scheduleRespawnTimeout;
   autoRespawnIfTimedOutAsync: typeof autoRespawnIfTimedOutAsync;
+  seatInProgramAsync: typeof seatInProgramAsync;
 }
 
 export const GameState = { PHASE, PLAY_PHASE, RESPAWN_PHASE } as GameStateSurface;
@@ -291,29 +292,159 @@ async function seatJoinerAsync(game: Game, request: JoinRequestDoc) {
     await game.chatAsync(`${name} was not here and lost the seat`);
     return;
   }
-  const board = game.board();
-  const players = await game.playersAsync();
-  const robot = freeRobotId(board, players, seatLimit(game, board));
   // Two guests let in at the same instant can pass the request limit; the deal seats those
   // that fit.
-  if (robot === null) {
+  if ((await insertJoinerAsync(game, user, name)) === null) {
     await dropRequestAsync(request);
     await game.chatAsync(`No seat left for ${name}`);
     return;
   }
+  await game.chatAsync(`${name} joined the game`);
+}
+
+// The seat itself, for the deal and for a guest let in while the players program: the lowest
+// free robot, its square, and its player and cards rows. The id of the new player, or null
+// when no robot is free, or with `startPointOnly` when a robot stands on the start point.
+async function insertJoinerAsync(
+  game: Game,
+  user: Meteor.User,
+  name: string,
+  startPointOnly = false
+) {
+  const board = game.board();
+  const players = await game.playersAsync();
+  const robot = freeRobotId(board, players, seatLimit(game, board));
+  if (robot === null) return null;
   // The start point it would have had at the start of the game, which is also its archive.
   const start = board.startpoints[robot];
   const { position, direction } = await entryAsync(game, board, players, start);
+  if (startPointOnly && (position.x !== start.x || position.y !== start.y)) return null;
   const playerId = await Players.insertAsync({
-    ...newPlayerDoc(gameId, user._id, name, game.boardName),
+    ...newPlayerDoc(game._id, user._id, name, game.boardName),
     // The index as a string, as startGame writes it.
     robotId: String(robot),
     start: { x: start.x, y: start.y, direction: start.direction },
     position,
     direction,
+    // Owing cards from the start: the deal resets both anyway, and a seat taken while the
+    // players program has no deal to do it.
+    submitted: false,
+    playedCardsCnt: 0,
   });
-  await Cards.insertAsync(newCardsDoc(gameId, playerId, user._id));
-  await game.chatAsync(`${name} joined the game`);
+  await Cards.insertAsync(newCardsDoc(game._id, playerId, user._id));
+  return playerId;
+}
+
+// A guest the owner lets in while the players program takes the seat at once, with a hand,
+// and the clock makes room: a timed round starts over for everybody, and an untimed game's
+// last-player clock stops, since two players now owe cards. Null when the moment is wrong —
+// the clock has run out, nobody else still owes cards, a robot is off its archive, the guest
+// is not here or no robot is free — and the request then waits for the deal, as before.
+// Otherwise the chat line that announces the seat, for the caller to say after its own.
+async function seatInProgramAsync(gameId: string, request: JoinRequestDoc) {
+  const game = await Games.findOneAsync(gameId);
+  if (!game || !programSeatOpen(game)) return null;
+  // Nobody owing means a drive may already be starting the turn.
+  if ((await owingCountAsync(gameId)) === 0) return null;
+  if (!(await robotsOnArchivesAsync(game))) return null;
+  // The guest can have given the seat up since the approval.
+  const current = { _id: request._id, status: JOIN_REQUEST_STATUS.APPROVED };
+  if (!(await JoinRequests.findOneAsync(current))) return null;
+  if (await Players.findOneAsync({ gameId, userId: request.userId })) return null;
+  const user = await Meteor.users.findOneAsync(request.userId);
+  // The deal has the rule for a guest who is not here.
+  if (!user?.status?.online) return null;
+  const name = getUsername(user);
+  // Its own start point or none: a robot on its archive can stand on it, and the square next
+  // to that robot is the closeness the archive rule keeps out.
+  const playerId = await insertJoinerAsync(game, user, name, true);
+  if (playerId === null) return null;
+
+  const claim = await claimProgramSeatAsync(gameId, playerId);
+  if (!claim) {
+    await unseatAsync(gameId, playerId);
+    return null;
+  }
+  const { claimed, timerStart, clockStopped } = claim;
+  if (timerStart) scheduleAutoSubmit(gameId, timerStart, clockSeconds(claimed) * 1000);
+  // After the claim, so a seat that has to go again took no cards off the deck. `!`: inserted
+  // above, and only a leave, the owner or the abandoned-game job removes a seat while the
+  // players program; none of them can have found this one yet.
+  const player = (await Players.findOneAsync(playerId))!;
+  await CardLogic.dealCardsAsync(claimed, player);
+  await dropRequestAsync(request);
+  // A submit that read the game before the claim could not arm the last-player clock after
+  // it, so the count is made again: the new robot can be the only one owing by now.
+  if (!timerStart) await startTimerIfLastOwingAsync(claimed);
+  if (timerStart) return `${name} joined the game — the clock starts over`;
+  if (clockStopped) return `${name} joined the game — the clock stops`;
+  return `${name} joined the game`;
+}
+
+// Every robot in play stands on its archive, as the board stood at the start. A robot anywhere
+// else can stand close to the new robot's start point, to the harm of either, and a program
+// already submitted was written without the new robot on the board. Robots don't move while
+// the players program, so this is read once. A robot out of lives, or waiting to reenter, is
+// out of play wherever it is parked.
+async function robotsOnArchivesAsync(game: Game) {
+  const inPlay = (await game.playersAsync()).filter((p) => p.lives > 0 && !p.needsRespawn);
+  return inPlay.every(
+    ({ position, start }) => start && position.x === start.x && position.y === start.y
+  );
+}
+
+// The clock is running or off. Once it has run out, the late players are being given random
+// cards, and a new robot would get them too.
+function programSeatOpen(game: Game) {
+  return game.gamePhase === GameState.PHASE.PROGRAM && game.timer !== 0;
+}
+
+// Tries against the claims of concurrent submits, each judged on a fresh read.
+const SEAT_CLAIM_TRIES = 5;
+
+// The claim that makes a seat taken in PROGRAM count, with the clock it calls for. Someone
+// besides the new robot has to still owe cards: the count only falls while the players
+// program, so then no drive has decided to start the turn, and every later one counts the
+// new robot. The game that won the claim, the start of a timed round's new clock, and
+// whether an untimed clock was running; null when the seat has to go again.
+async function claimProgramSeatAsync(gameId: string, playerId: string) {
+  for (let attempt = 0; attempt < SEAT_CLAIM_TRIES; attempt++) {
+    const game = await Games.findOneAsync(gameId);
+    if (!game || !programSeatOpen(game)) return null;
+    if ((await owingCountAsync(gameId)) <= 1) return null;
+    // Two approvals from two of the owner's tabs at the same instant can pick the same robot.
+    // `!`: inserted by the caller, and too new to have been removed, as above.
+    const { robotId } = (await Players.findOneAsync(playerId))!;
+    if ((await Players.find({ gameId, robotId }).countAsync()) > 1) return null;
+    const timerStart = game.timedRounds ? new Date() : null;
+    // "Two players at the same time, at least once", as the claim that opens PROGRAM marks it.
+    const ranked = game.ranked === false && (await game.playerCntAsync()) >= 2;
+    const clock = timerStart
+      ? { timer: 1, timerStartedAt: timerStart }
+      : { timer: -1, timerStartedAt: null };
+    // Read before the claim, which writes its `$set` onto the game.
+    const clockStopped = !timerStart && game.timer === 1;
+    if (await game.advanceAsync({ $set: { ...clock, ...(ranked ? { ranked: true } : {}) } })) {
+      return { claimed: game, timerStart, clockStopped };
+    }
+  }
+  return null;
+}
+
+// A seat taken in PROGRAM that could not be made to count goes again, and the request waits
+// for the deal. A drive that counted the robot in the meantime may have held the turn back
+// for it, so the count is made again, as a leave makes it. Once the clock has run out, only
+// with nobody owing: the force-submit drives only for a player it gives random cards, and a
+// count beside one would hand the last late player a fresh clock.
+async function unseatAsync(gameId: string, playerId: string) {
+  await Cards.removeAsync({ playerId });
+  await Players.removeAsync({ _id: playerId });
+  const game = await Games.findOneAsync(gameId);
+  if (!game) return;
+  if (game.timer === 0 && (await owingCountAsync(gameId)) > 0) return;
+  void CardLogic.driveAfterSubmitAsync(gameId).catch((err) =>
+    console.error(`could not drive game ${gameId} on after a seat went again`, err)
+  );
 }
 
 // By status, so a row a removal turned to 'dismissed' or 'left' a moment ago stays.
@@ -1045,4 +1176,5 @@ Object.assign(GameState, {
   faceAsync,
   scheduleRespawnTimeout,
   autoRespawnIfTimedOutAsync,
+  seatInProgramAsync,
 });

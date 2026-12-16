@@ -50,9 +50,9 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
   const author = getUsername(user!);
   let playerId;
   if (!(await Players.findOneAsync({ gameId, userId: user!._id }))) {
-    // A seat in a started game goes through a request the owner answers, and the deal gives
-    // it a start point and a robotId within the seats the deck was sized for — see
-    // `seatJoinersAsync` in both/gamestate.ts.
+    // A seat in a started game goes through a request the owner answers, and the deal, or the
+    // approval itself while the players program, gives it a start point and a robotId within
+    // the seats the deck was sized for — see `insertJoinerAsync` in both/gamestate.ts.
     if (game.started) throw new Meteor.Error(403, 'Game already started.');
     // A seat taken again would undo the owner's removal at once.
     const removed = await JoinRequests.findOneAsync({
@@ -578,7 +578,8 @@ export const startGame = createMethod({
 });
 
 // A seat in a started game goes through a request the owner answers, and the robot enters
-// at the next deal. Every refusal below is one the guest's panel and the owner's strip hide.
+// at the next deal, or at once while the players program. Every refusal below is one the
+// guest's panel and the owner's strip hide.
 function requireRunning(game: Game) {
   if (!game.started) throw new Meteor.Error(409, 'Game has not started.');
   if (game.gamePhase === GameState.PHASE.ENDED) throw new Meteor.Error(409, 'Game is over.');
@@ -710,8 +711,22 @@ export const answerJoinRequest = createMethod({
     );
     if (answered === 0) return;
     const owner = getUsername(user);
-    // A denial is told to nobody.
-    if (approve) await game.chatAsync(`${owner} approved ${request.name} — joins at the next deal`);
+    // A denial is told to nobody. While the players program, the guest can take the seat at
+    // once; any other time, or when that cannot be done, the seat waits for the deal.
+    if (approve) {
+      // The approval is written: a seat that fails leaves it to the deal rather than answer
+      // the owner with an error.
+      const seated = await GameState.seatInProgramAsync(gameId, request).catch((err) => {
+        console.error(`could not seat ${userId} in game ${gameId} at once`, err);
+        return null;
+      });
+      if (seated) {
+        await game.chatAsync(`${owner} approved ${request.name}`);
+        await game.chatAsync(seated);
+      } else {
+        await game.chatAsync(`${owner} approved ${request.name} — joins at the next deal`);
+      }
+    }
 
     // Only with the answer that leaves no request waiting: one that arrived a moment before
     // keeps the door open until it is answered too.

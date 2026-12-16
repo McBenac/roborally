@@ -15,7 +15,7 @@ import {
 import { methodsConfig, simulatedMethods } from '../stubs/jam-method.js';
 import { insertCards, insertDeck, insertGame, insertPlayer } from '../helpers/fixtures.js';
 import { BoardBox } from '../../both/board_box.ts';
-import { CardLogic, scheduleAutoSubmit } from '../../both/cardlogic.ts';
+import { CardLogic, scheduleAutoSubmit, startTimerIfLastOwingAsync } from '../../both/cardlogic.ts';
 import { GameLogic } from '../../both/gamelogic.ts';
 import { GameState } from '../../both/gamestate.ts';
 import { CHAT_GRACE_MS } from '../../both/methods/chat.ts';
@@ -2115,6 +2115,7 @@ describe('join requests', () => {
       }
     );
 
+    // olga's robot has no archive in this fixture, so the seat waits for the deal.
     it('approves: the status, the time and a chat line', async () => {
       const game = await ownedGame();
       await insertRequest(game._id, 'gus');
@@ -2229,6 +2230,407 @@ describe('join requests', () => {
 
         expect((await Games.findOneAsync(game._id)).joinRequestsClosed).toBeUndefined();
         expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+      });
+    });
+
+    // While the players program, a guest who is here takes the seat at once, with a hand, and
+    // the clock makes room: a timed round starts over, an untimed last-player clock stops.
+    describe('while the players program', () => {
+      const SEATED_LINES = ['olga approved gus', 'gus joined the game'];
+
+      const STARTS = BoardBox.getBoard('default').startpoints;
+
+      // A seated robot standing on its archive, at start point `index` unless `square` says
+      // the archive has moved since.
+      const onArchive = (gameId, userId, index, square = STARTS[index]) =>
+        Players.updateAsync(
+          { gameId, userId },
+          {
+            $set: {
+              start: { x: square.x, y: square.y, direction: STARTS[index].direction },
+              position: { x: square.x, y: square.y },
+            },
+          }
+        );
+
+      // olga's game with a full deck, olga on her archive, and gus online with a request
+      // waiting.
+      async function programming(overrides = {}) {
+        const game = await ownedGame(overrides);
+        await onArchive(game._id, 'olga', 0);
+        await insertDeck(game._id, { cards: Array.from({ length: 84 }, (_, i) => i) });
+        await Meteor.users.insertAsync({
+          _id: 'gus',
+          profile: { name: 'gus' },
+          status: { online: true },
+        });
+        await insertRequest(game._id, 'gus');
+        return game;
+      }
+
+      const seatOf = (gameId) => Players.findOneAsync({ gameId, userId: 'gus' });
+
+      it('seats a guest who is here at once, on the lowest free robot, with a hand', async () => {
+        const game = await programming();
+
+        await answer(game._id, 'gus', true);
+
+        const start = STARTS[1];
+        const seat = await seatOf(game._id);
+        expect(seat).toMatchObject({
+          robotId: '1',
+          start: { x: start.x, y: start.y, direction: start.direction },
+          position: { x: start.x, y: start.y },
+          lives: 3,
+          damage: 0,
+          submitted: false,
+        });
+        expect((await Cards.findOneAsync({ playerId: seat._id })).handCards).toHaveLength(9);
+        expect((await Decks.findOneAsync({ gameId: game._id })).cards).toHaveLength(84 - 9);
+        // Seated, so the request is done with.
+        expect(await requestOf(game._id, 'gus')).toBeUndefined();
+        expect(await messages(game._id)).toEqual(SEATED_LINES);
+        // A claim: the seat counts before any drive that comes after it.
+        expect(await Games.findOneAsync(game._id)).toMatchObject({
+          step: game.step + 1,
+          timer: -1,
+          timerStartedAt: null,
+        });
+      });
+
+      it("stops an untimed game's last-player clock: two players now owe cards", async () => {
+        const game = await programming({ timer: 1, timerStartedAt: new Date(Date.now() - 10_000) });
+        await seat(game._id, 'bob', '1');
+        await onArchive(game._id, 'bob', 1);
+        await Players.updateAsync(
+          { gameId: game._id, userId: 'bob' },
+          { $set: { submitted: true } }
+        );
+        await as('olga');
+
+        await answer(game._id, 'gus', true);
+
+        expect((await seatOf(game._id)).robotId).toBe('2');
+        expect(await Games.findOneAsync(game._id)).toMatchObject({
+          timer: -1,
+          timerStartedAt: null,
+        });
+        expect(await messages(game._id)).toEqual([
+          'olga approved gus',
+          'gus joined the game — the clock stops',
+        ]);
+      });
+
+      it('starts a timed round over, for everybody, at its full length', async () => {
+        vi.useFakeTimers();
+        try {
+          const game = await programming({
+            timedRounds: true,
+            roundSeconds: 60,
+            timer: 1,
+            timerStartedAt: new Date(Date.now() - 40_000),
+          });
+
+          await answer(game._id, 'gus', true);
+
+          expect(await Games.findOneAsync(game._id)).toMatchObject({
+            timer: 1,
+            timerStartedAt: new Date(Date.now()),
+          });
+          expect(await messages(game._id)).toEqual([
+            'olga approved gus',
+            'gus joined the game — the clock starts over',
+          ]);
+          // The new clock runs its whole 60 s, then expires.
+          await vi.advanceTimersByTimeAsync(59_999);
+          expect((await Games.findOneAsync(game._id)).timer).toBe(1);
+          await vi.advanceTimersByTimeAsync(1);
+          expect((await Games.findOneAsync(game._id)).timer).toBe(0);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('marks a game started alone ranked: two players at the same time', async () => {
+        const game = await programming({ ranked: false });
+
+        await answer(game._id, 'gus', true);
+
+        expect((await Games.findOneAsync(game._id)).ranked).toBe(true);
+      });
+
+      it.each([
+        ['a guest who is not here', {}, { online: false }],
+        ['a clock that has run out', { timer: 0 }, {}],
+        ['a turn about to start, with nobody else owing cards', { owner: { submitted: true } }, {}],
+        ['a turn in play', { gamePhase: GameState.PHASE.PLAY }, {}],
+      ])('leaves the seat to the deal for %s', async (_case, overrides, guest) => {
+        const { owner, ...gameFields } = overrides;
+        const game = await programming(gameFields);
+        if (owner) await Players.updateAsync({ gameId: game._id, userId: 'olga' }, { $set: owner });
+        if (guest.online === false) {
+          await Meteor.users.updateAsync('gus', { $set: { 'status.online': false } });
+        }
+
+        await answer(game._id, 'gus', true);
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+        expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+        expect((await Games.findOneAsync(game._id)).step).toBe(game.step);
+      });
+
+      it('leaves the seat to the deal while a robot is off its archive', async () => {
+        const game = await programming();
+        await seat(game._id, 'bob', '1');
+        // bob drove one square off his start point last turn.
+        await onArchive(game._id, 'bob', 1);
+        await Players.updateAsync(
+          { gameId: game._id, userId: 'bob' },
+          { $set: { position: { x: STARTS[1].x, y: STARTS[1].y - 1 } } }
+        );
+        await as('olga');
+
+        await answer(game._id, 'gus', true);
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+        expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+      });
+
+      it('counts an archive that has moved to a flag or a repair site', async () => {
+        const game = await programming();
+        await onArchive(game._id, 'olga', 0, { x: 5, y: 5 });
+
+        await answer(game._id, 'gus', true);
+
+        expect(await messages(game._id)).toEqual(SEATED_LINES);
+      });
+
+      it('passes over a robot out of lives and one waiting to reenter, wherever they are parked', async () => {
+        const game = await programming();
+        await seat(game._id, 'bob', '1');
+        await Players.updateAsync(
+          { gameId: game._id, userId: 'bob' },
+          { $set: { lives: 0, position: { x: 0, y: 12 } } }
+        );
+        await seat(game._id, 'cat', '2');
+        await Players.updateAsync(
+          { gameId: game._id, userId: 'cat' },
+          { $set: { needsRespawn: true, position: { x: 1, y: 12 } } }
+        );
+        await as('olga');
+
+        await answer(game._id, 'gus', true);
+
+        expect((await seatOf(game._id)).robotId).toBe('3');
+        expect(await messages(game._id)).toEqual(SEATED_LINES);
+      });
+
+      // olga's archive moved to robot 1's start point, and she stands on it: gus would enter
+      // on the square beside her.
+      it("leaves the seat to the deal when a robot stands on the new robot's start point", async () => {
+        const game = await programming();
+        await onArchive(game._id, 'olga', 0, STARTS[1]);
+
+        await answer(game._id, 'gus', true);
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+        expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+      });
+
+      it('takes the seat back when its claim cannot be made, and leaves it to the deal', async () => {
+        const game = await programming();
+        vi.spyOn(Game.prototype, 'advanceAsync').mockResolvedValue(false);
+
+        await answer(game._id, 'gus', true);
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect(await Cards.find({ gameId: game._id, userId: 'gus' }).countAsync()).toBe(0);
+        // No cards came off the deck for a seat that went again.
+        expect((await Decks.findOneAsync({ gameId: game._id })).cards).toHaveLength(84);
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+        expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+      });
+
+      // The last other player's submit lands between the seat and its claim, and its drive
+      // claims first: the turn may be on its way, so the seat goes, and the count is made again.
+      it('takes the seat back when the last other player submits before its claim', async () => {
+        const game = await programming();
+        const drive = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+        const realAdvance = Game.prototype.advanceAsync;
+        vi.spyOn(Game.prototype, 'advanceAsync').mockImplementationOnce(async function () {
+          await Players.updateAsync(
+            { gameId: game._id, userId: 'olga' },
+            { $set: { submitted: true } }
+          );
+          await realAdvance.call(this, { $set: { timer: -1, timerStartedAt: null } });
+          return false;
+        });
+
+        await answer(game._id, 'gus', true);
+        await vi.waitFor(() => expect(drive).toHaveBeenCalledWith(game._id));
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+        expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+      });
+
+      // An untimed last-player clock that runs out between the seat and its claim: the late
+      // player's random cards drive the turn, so nothing here hands that player a new clock.
+      it('takes the seat back when the clock runs out before its claim', async () => {
+        const game = await programming({ timer: 1, timerStartedAt: new Date(Date.now() - 10_000) });
+        await seat(game._id, 'bob', '1');
+        await onArchive(game._id, 'bob', 1);
+        await Players.updateAsync(
+          { gameId: game._id, userId: 'bob' },
+          { $set: { submitted: true } }
+        );
+        await as('olga');
+        vi.spyOn(Game.prototype, 'advanceAsync').mockImplementationOnce(async function () {
+          await Games.updateAsync(game._id, { $set: { timer: 0, timerStartedAt: null } });
+          return false;
+        });
+
+        await answer(game._id, 'gus', true);
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect(await Games.findOneAsync(game._id)).toMatchObject({ timer: 0, step: game.step });
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+      });
+
+      // As a submit drives on: the mark, then the count.
+      async function submit(gameId, userId) {
+        await Players.updateAsync({ gameId, userId }, { $set: { submitted: true } });
+        await CardLogic.driveAfterSubmitAsync(gameId);
+      }
+
+      it('arms the 30 s clock of an untimed game once the new robot is the last one owing', async () => {
+        vi.useFakeTimers();
+        try {
+          const game = await programming();
+          await seat(game._id, 'bob', '1');
+          await onArchive(game._id, 'bob', 1);
+          await as('olga');
+
+          await answer(game._id, 'gus', true);
+          await submit(game._id, 'olga');
+          expect((await Games.findOneAsync(game._id)).timer).toBe(-1);
+          await submit(game._id, 'bob');
+
+          expect(await Games.findOneAsync(game._id)).toMatchObject({
+            timer: 1,
+            timerStartedAt: new Date(Date.now()),
+          });
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      // olga, the last other player owing, submits between the claim's count and its write.
+      // Her drive read the game before the claim, so it sees her clock still running and arms
+      // none; the seat counts again after its claim and arms the clock for gus.
+      it('arms the clock for the new robot when the last other player submits during its claim', async () => {
+        vi.useFakeTimers();
+        try {
+          const game = await programming({
+            timer: 1,
+            timerStartedAt: new Date(Date.now() - 10_000),
+          });
+          await seat(game._id, 'bob', '1');
+          await onArchive(game._id, 'bob', 1);
+          await Players.updateAsync(
+            { gameId: game._id, userId: 'bob' },
+            { $set: { submitted: true } }
+          );
+          await as('olga');
+          const realAdvance = Game.prototype.advanceAsync;
+          let stale;
+          vi.spyOn(Game.prototype, 'advanceAsync').mockImplementationOnce(
+            async function (modifier) {
+              await Players.updateAsync(
+                { gameId: game._id, userId: 'olga' },
+                { $set: { submitted: true } }
+              );
+              stale = await Games.findOneAsync(game._id);
+              return realAdvance.call(this, modifier);
+            }
+          );
+
+          await answer(game._id, 'gus', true);
+          // The rest of olga's drive, on its stale read.
+          expect(await startTimerIfLastOwingAsync(stale)).toBe(1);
+
+          expect((await seatOf(game._id)).submitted).toBe(false);
+          expect(await Games.findOneAsync(game._id)).toMatchObject({
+            timer: 1,
+            timerStartedAt: new Date(Date.now()),
+          });
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      // The clock runs out after the seat's insert, and bob's tab sends what is on the table;
+      // its drive counts the new robot and waits for it. The seat goes again, and with nobody
+      // owing the force-submit has no one to submit and would drive nothing, so the seat does.
+      it('drives the turn on when its seat goes again after the clock ran out and nobody owes', async () => {
+        const game = await programming({
+          timedRounds: true,
+          roundSeconds: 30,
+          timer: 1,
+          timerStartedAt: new Date(Date.now() - 30_000),
+        });
+        await seat(game._id, 'bob', '1');
+        await onArchive(game._id, 'bob', 1);
+        await Players.updateAsync(
+          { gameId: game._id, userId: 'olga' },
+          { $set: { submitted: true } }
+        );
+        await as('olga');
+        const drive = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+        const realInsert = Players.insertAsync.bind(Players);
+        vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+          const id = await realInsert(doc);
+          await Games.updateAsync(game._id, { $set: { timer: 0, timerStartedAt: null } });
+          await submit(game._id, 'bob');
+          return id;
+        });
+
+        await answer(game._id, 'gus', true);
+        await vi.waitFor(() => expect(drive).toHaveBeenCalledWith(game._id));
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+        expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+      });
+
+      it('leaves the seat to the deal, without an error, when seating throws', async () => {
+        const game = await programming();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(GameState, 'seatInProgramAsync').mockRejectedValue(new Error('boom'));
+
+        await answer(game._id, 'gus', true);
+
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+        expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+      });
+
+      it('never seats the same robot twice for two approvals at the same instant', async () => {
+        const game = await programming();
+        // The other tab's guest took robot 1 between this seat's read and its claim.
+        const realInsert = Players.insertAsync.bind(Players);
+        vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+          const id = await realInsert(doc);
+          await realInsert({ ...doc, userId: 'dan', name: 'dan' });
+          return id;
+        });
+
+        await answer(game._id, 'gus', true);
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
       });
     });
   });

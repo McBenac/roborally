@@ -1,7 +1,7 @@
 // The room's messages, the send form, and the button that leaves or closes the game.
 // Replaces the `chat` template. `ChatPanel` rather than `Chat` because the collection this
 // file reads is `Chat` — the clash `players` → `PlayerList` solved at step 4.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
 import type { Mongo } from 'meteor/mongo';
 import { useNavigate } from 'react-router';
@@ -46,7 +46,7 @@ export function ChatPanel() {
   const routeName = useRouteName();
   const navigate = useNavigate();
   const roomId = routeGameId || 'global';
-  useSubscribe('chat', roomId);
+  const chatLoading = useSubscribe('chat', roomId);
 
   // Unfiltered on purpose, as the helper this replaces was: the `chat` publication sends one
   // room, so the local collection is that room.
@@ -83,14 +83,24 @@ export function ChatPanel() {
 
   const [draft, setDraft] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
+  // The lines arrive in batches, so the room stays empty until they are all in.
+  const loading = chatLoading();
+  const landed = useRef(false);
 
-  // The `onRendered` this replaces registered a `Chat.find().observe({added})` and never
-  // stopped it, so a handle leaked on every visit to the page. There is no handle now: the
-  // count is the dependency and React owns when the effect runs.
-  useEffect(() => {
+  // The `onRendered` this replaced glided down from the oldest line on every load. Now the
+  // room's first landing jumps before paint, and only a line that comes after it glides.
+  useLayoutEffect(() => {
     const printer = scroller.current;
-    if (printer) printer.scrollTo({ top: printer.scrollHeight, behavior: 'smooth' });
-  }, [messages.length]);
+    if (loading || !printer) {
+      landed.current = false;
+      return;
+    }
+    printer.scrollTo({
+      top: printer.scrollHeight,
+      behavior: landed.current ? 'smooth' : 'instant',
+    });
+    landed.current = true;
+  }, [messages.length, loading]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -143,7 +153,7 @@ export function ChatPanel() {
         <h3 className="mt-0 text-2xl">Chat</h3>
         <hr className="star-well mt-3 mb-7" />
         <div ref={scroller} className="messages rounded-control bg-raised text-sm leading-[1.45]">
-          <ChatLines lines={messages} viewerId={userId} />
+          <ChatLines lines={loading ? [] : messages} viewerId={userId} />
         </div>
       </div>
       {chatClosed ? (

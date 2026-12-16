@@ -20,6 +20,7 @@ import { Chat } from '../../collections/chat.ts';
 import { insertGame, insertPlayer } from '../helpers/fixtures.js';
 import { loginAs, resetFakeCollections } from '../setup.js';
 import { navigations_, renderAt, resetRouter, setRoute } from '../helpers/router.tsx';
+import { setSubscriptionsLoading } from '../stubs/react-meteor-data.js';
 
 const scrollTo = vi.fn();
 
@@ -137,12 +138,30 @@ describe('ChatPanel', () => {
     expect(screen.queryByText('ann')).not.toBeInTheDocument();
   });
 
-  it('scrolls to the newest message', async () => {
+  it('opens on the newest message without a glide, and glides to each one after', async () => {
     await Chat.insertAsync({ gameId: 'global', message: 'hello', submitted: 1 });
 
-    renderAt(<ChatPanel />);
+    const { rerender } = renderAt(<ChatPanel />);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: expect.any(Number), behavior: 'instant' });
 
-    expect(scrollTo).toHaveBeenCalledWith({ top: expect.any(Number), behavior: 'smooth' });
+    await Chat.insertAsync({ gameId: 'global', message: 'again', submitted: 2 });
+    rerender(<ChatPanel />);
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: expect.any(Number), behavior: 'smooth' });
+  });
+
+  it('shows no lines and does not scroll until the room has landed', async () => {
+    await Chat.insertAsync({ gameId: 'global', message: 'hello', submitted: 1 });
+    setSubscriptionsLoading(true);
+    try {
+      renderAt(<ChatPanel />);
+
+      expect(screen.queryByText('hello')).not.toBeInTheDocument();
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      setSubscriptionsLoading(false);
+    }
   });
 
   describe('posting', () => {

@@ -718,13 +718,13 @@ describe('the respawn countdown', () => {
   });
 
   it('ticks once a second and stops when the panel goes away', async () => {
-    await seat({ game: choosing(20) });
+    await seat({ game: choosing(12) });
 
     const { unmount } = renderAt(<CardPanel />);
     firstTick();
     act(() => vi.advanceTimersByTime(2000));
 
-    expect(timerPill()).toHaveTextContent('18');
+    expect(timerPill()).toHaveTextContent('10');
 
     unmount();
     expect(vi.getTimerCount()).toBe(0);

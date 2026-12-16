@@ -17,7 +17,7 @@ export function clockSeconds(game: Pick<GameDoc, 'timedRounds' | 'roundSeconds'>
 
 // How long the player of a robot that reenters has for its square and its direction
 // together, in every game, timed or not.
-export const RESPAWN_SECONDS = 30;
+export const RESPAWN_SECONDS = 15;
 
 // What is left of a respawn clock started at `clockAt`, in milliseconds; 0 once it is past.
 export function respawnMsLeft(clockAt: Date, now = Date.now()) {

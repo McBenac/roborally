@@ -487,6 +487,9 @@ describe('rescheduleRespawnClocksAsync', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  // Started long enough ago that 10 s are left.
+  const TEN_LEFT = (RESPAWN_SECONDS - 10) * 1000;
+
   async function choosing(startedMsAgo, overrides = {}) {
     const game = await insertGame({
       gamePhase: RESPAWN,
@@ -506,7 +509,7 @@ describe('rescheduleRespawnClocksAsync', () => {
   const reentered = async (robotId) => !(await Players.findOneAsync(robotId)).needsRespawn;
 
   it('answers a clock with 10 s left after 10 s', async () => {
-    const robotId = await choosing(20_000);
+    const robotId = await choosing(TEN_LEFT);
 
     await rescheduleRespawnClocksAsync();
 
@@ -529,12 +532,12 @@ describe('rescheduleRespawnClocksAsync', () => {
   });
 
   it('leaves every game without a running respawn clock alone', async () => {
-    await choosing(20_000, { gamePhase: PROGRAM });
-    await choosing(20_000, { gamePhase: ENDED });
-    await choosing(20_000, { started: false });
-    await choosing(20_000, { respawnClockAt: null });
+    await choosing(TEN_LEFT, { gamePhase: PROGRAM });
+    await choosing(TEN_LEFT, { gamePhase: ENDED });
+    await choosing(TEN_LEFT, { started: false });
+    await choosing(TEN_LEFT, { respawnClockAt: null });
     // No options yet: computing them is what schedules the clock's end.
-    await choosing(20_000, { selectOptions: null });
+    await choosing(TEN_LEFT, { selectOptions: null });
 
     await rescheduleRespawnClocksAsync();
 

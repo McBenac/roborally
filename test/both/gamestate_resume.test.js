@@ -7,7 +7,7 @@
 // where it starts the programming clock.
 //
 // One crash point ends somewhere else on purpose: after the last write of the turn with a
-// death. That write puts the dead robot's options on the table and starts its 30 s clock;
+// death. That write puts the dead robot's options on the table and starts its respawn clock;
 // the timeout died with the server, and the sweep comes a minute later, so it gives the
 // answer the player did not.
 //

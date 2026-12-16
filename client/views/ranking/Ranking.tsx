@@ -53,8 +53,8 @@ const ROW =
   'relative grid h-11 grid-cols-[40px_auto_minmax(0,1fr)_auto] items-center overflow-hidden rounded-control bg-raised px-4 text-base';
 const SHARE = 'absolute inset-y-0 left-0 bg-teal/16';
 const ROW_RANK = 'relative font-display text-[15px] font-bold text-muted tabular-nums';
-// A row has no medal, so its robot is the White one, as a picker's is.
-const ROW_ROBOT = 4;
+// A row has no medal, so its robot is the Black one: quieter than the podium's colors.
+const ROW_ROBOT = 3;
 const ROW_PICTURE = 'relative mr-2.5 size-6';
 const ROW_NAME = 'relative truncate font-semibold';
 const ROW_COUNT = 'relative tabular-nums';

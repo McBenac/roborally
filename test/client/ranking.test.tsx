@@ -109,7 +109,7 @@ describe('Ranking', () => {
     ]);
   });
 
-  it("draws the White robot in the account's own shape before each name under the podium", async () => {
+  it("draws the Black robot in the account's own shape before each name under the podium", async () => {
     await list('mostWon', ['ann', 9], ['bob', 5], ['cal', 3]);
     await Highscores.insertAsync({
       type: 'mostWon',
@@ -130,10 +130,10 @@ describe('Ranking', () => {
     render(<Ranking />);
 
     const rowRobot = (name: string) => screen.getByText(name).previousElementSibling;
-    expect(rowRobot('dee')).toHaveAttribute('src', '/robots/rover/robot_4.svg');
+    expect(rowRobot('dee')).toHaveAttribute('src', '/robots/rover/robot_3.svg');
     // Plow with no shape, and for one this release does not know.
-    expect(rowRobot('eve')).toHaveAttribute('src', '/robots/plow/robot_4.svg');
-    expect(rowRobot('fay')).toHaveAttribute('src', '/robots/plow/robot_4.svg');
+    expect(rowRobot('eve')).toHaveAttribute('src', '/robots/plow/robot_3.svg');
+    expect(rowRobot('fay')).toHaveAttribute('src', '/robots/plow/robot_3.svg');
     expect(rowRobot('dee')).toHaveAttribute('alt', '');
     expect(rowRobot('dee')).toHaveAttribute('draggable', 'false');
   });
@@ -150,7 +150,7 @@ describe('Ranking', () => {
       '/robots/plow/robot_0.svg',
       '/robots/plow/robot_4.svg',
       '/robots/plow/robot_7.svg',
-      '/robots/plow/robot_4.svg',
+      '/robots/plow/robot_3.svg',
     ]);
   });
 

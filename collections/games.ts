@@ -341,7 +341,7 @@ const schema = {
   min_player: Number,
   max_player: Number,
   // The owner's choice until the start: every programming phase runs a clock, of
-  // `roundSeconds` (30, 60 or 90). The length is kept while the option is off.
+  // `roundSeconds` (15, 30, 60 or 90). The length is kept while the option is off.
   timedRounds: Boolean,
   roundSeconds: Number,
   // Player _ids, popped one at a time by the respawn phase.

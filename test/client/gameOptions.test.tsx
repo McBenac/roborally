@@ -55,15 +55,16 @@ const answer = () => screen.getByText('Timed rounds').nextElementSibling;
 const hint = () => screen.queryByText(/seconds to program/);
 
 describe('GameOptions for the owner', () => {
-  it('offers Off and the three lengths, with the stored choice checked', async () => {
+  it('offers Off and the four lengths, with the stored choice checked', async () => {
     await openLobby({ timedRounds: true, roundSeconds: 60 });
 
     renderAt(<GameOptions />);
 
     expect(screen.getByRole('heading', { name: 'Game options' })).toBeVisible();
     expect(screen.getByRole('radiogroup', { name: 'Timed rounds' })).toBeVisible();
-    expect(radios().map((r) => r.textContent)).toEqual(['Off', '30s', '60s', '90s']);
+    expect(radios().map((r) => r.textContent)).toEqual(['Off', '15s', '30s', '60s', '90s']);
     expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual([
+      'false',
       'false',
       'false',
       'true',
@@ -125,14 +126,14 @@ describe('GameOptions for the owner', () => {
     radio('Off').focus();
 
     await userEvent.keyboard('{ArrowRight}');
-    expect(radio('30s')).toHaveFocus();
+    expect(radio('15s')).toHaveFocus();
     expect(call).toHaveBeenLastCalledWith('setTimedRounds', {
       gameId: game._id,
       timedRounds: true,
-      roundSeconds: 30,
+      roundSeconds: 15,
     });
 
-    // The stub never re-renders, so the game still reads Off: one step back from 30s is Off,
+    // The stub never re-renders, so the game still reads Off: one step back from 15s is Off,
     // which is already checked, and a second step wraps around to 90s.
     await userEvent.keyboard('{ArrowLeft}');
     expect(radio('Off')).toHaveFocus();
@@ -151,7 +152,7 @@ describe('GameOptions for the owner', () => {
 
     renderAt(<GameOptions />);
 
-    expect(radios().map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1', '0']);
+    expect(radios().map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1', '-1', '0']);
   });
 
   it('surfaces a rejection to the owner', async () => {

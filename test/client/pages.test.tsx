@@ -110,7 +110,7 @@ describe('the pages', () => {
       expect(screen.getAllByRole('radio', { name: /60s/i })).toHaveLength(1);
       expect(screen.getAllByRole('radio', { name: /off/i })).toHaveLength(1);
       // Timed rounds, Max players, and the robots: "Player profile" and the four shapes.
-      expect(screen.getAllByRole('radio')).toHaveLength(4 + 8 + 5);
+      expect(screen.getAllByRole('radio')).toHaveLength(5 + 8 + 5);
     });
 
     it('redirects to the board, replacing the entry, once the game has started', async () => {

@@ -1022,7 +1022,7 @@ describe('setTimedRounds', () => {
 
     await expect(
       call('setTimedRounds', { gameId, timedRounds: true, roundSeconds })
-    ).rejects.toMatchObject({ error: 400, reason: 'Rounds must be 30, 60 or 90 seconds.' });
+    ).rejects.toMatchObject({ error: 400, reason: 'Rounds must be 15, 30, 60 or 90 seconds.' });
     expect(await Games.findOneAsync(gameId)).toMatchObject({
       timedRounds: false,
       roundSeconds: 30,
@@ -1656,7 +1656,7 @@ describe('startGame', () => {
       expect(await startedWith({})).toEqual(lineWith({}));
     });
 
-    it.each([30, 60, 90])('says the length of %i-second rounds', async (n) => {
+    it.each([15, 30, 60, 90])('says the length of %i-second rounds', async (n) => {
       expect(await startedWith({ timedRounds: true, roundSeconds: n })).toEqual(
         lineWith({ rounds: `Timed rounds: ${n} seconds` })
       );

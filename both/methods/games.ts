@@ -416,7 +416,7 @@ export const setTimedRounds = createMethod({
     }
     if (game.started) throw new Meteor.Error(409, 'Game already started.');
     if (!isRoundSeconds(roundSeconds)) {
-      throw new Meteor.Error(400, 'Rounds must be 30, 60 or 90 seconds.');
+      throw new Meteor.Error(400, 'Rounds must be 15, 30, 60 or 90 seconds.');
     }
     // A double click or a stale tab: nothing changes, so nothing is written.
     if (game.timedRounds === timedRounds && game.roundSeconds === roundSeconds) return;

@@ -15,6 +15,7 @@ const timed = (roundSeconds) => ({ timed: true, roundSeconds });
 
 describe('darkRedFrom', () => {
   it.each([
+    [15, 10],
     [30, 10],
     [60, 30],
     [90, 30],

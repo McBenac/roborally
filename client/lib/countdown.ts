@@ -5,13 +5,13 @@
 // for the last 5 s; only where the dark red starts differs. An untimed game runs its clock for
 // the last player alone, so the dark red shows for all of its 30 s. A timed game runs its clock
 // every round, so red from the start would mean nothing: it waits until 30 s are left, or
-// 10 s in a 30-second game, where 30 would be the whole round.
+// 10 s in a 15- or 30-second game, where 30 would be the whole round.
 
 export type Countdown = 'running' | 'urgent' | undefined;
 
 export interface CountdownInput {
   timed: boolean;
-  // The timed game's length, 30, 60 or 90; not read for an untimed game.
+  // The timed game's length, 15, 30, 60 or 90; not read for an untimed game.
   roundSeconds: number;
   // The clock is on, in the program phase.
   running: boolean;

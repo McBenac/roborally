@@ -9,10 +9,11 @@ import { modalAlert } from '../../helper/modalDialogs.ts';
 import { useRouteParam } from '../useRouteParam.ts';
 import { RadioGroup } from './RadioGroup.tsx';
 
-// Four equal tracks, as wide as the panel allows up to 260px. Four need 180px; beside the
-// player options the panel is 170px inside at the 768px viewport, so there it goes two by two.
+// Five equal tracks, as wide as the panel allows up to 260px. Five need 230px; beside the
+// player options the panel is 170px inside at the 768px viewport, so there Off takes a row of
+// its own over the lengths two by two.
 const GROUP =
-  'mx-auto grid w-full max-w-[260px] grid-cols-2 gap-1 rounded-2xl bg-raised p-1 @min-[180px]:grid-cols-4 @min-[180px]:rounded-full';
+  'mx-auto grid w-full max-w-[260px] grid-cols-2 gap-1 rounded-2xl bg-raised p-1 @max-[230px]:[&>:first-child]:col-span-2 @min-[230px]:grid-cols-5 @min-[230px]:rounded-full';
 // The answer for everybody who cannot change it: outlined, so it reads as a fact, not a choice.
 const ANSWER =
   'inline-flex h-[22px] items-center rounded-full border border-line px-2 text-xs font-semibold whitespace-nowrap text-white';

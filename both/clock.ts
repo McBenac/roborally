@@ -2,7 +2,7 @@ import type { GameDoc } from '../collections/games.ts';
 import { GameLogic } from './gamelogic.ts';
 
 // The round lengths, in seconds, the owner of a timed game can choose from.
-export const ROUND_SECONDS = [30, 60, 90] as const;
+export const ROUND_SECONDS = [15, 30, 60, 90] as const;
 
 export function isRoundSeconds(seconds: number) {
   return ROUND_SECONDS.some((choice) => choice === seconds);

@@ -51,6 +51,7 @@ const LABEL = 'mb-2 block text-xs font-semibold tracking-[.08em] text-muted uppe
 const INPUT =
   'block h-9 w-full rounded-control border border-white/16 bg-raised px-2.5 text-sm text-white placeholder:text-muted focus:border-teal';
 const HINT = 'mt-2 mb-0 text-xs leading-normal text-muted';
+const VERSION = 'mt-3 mb-0 text-center text-xs text-muted';
 const BTN =
   'inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-control px-3 text-sm font-semibold';
 const PRIMARY = `${BTN} border-0 bg-brand text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)]`;
@@ -492,6 +493,8 @@ function UserMenu({ panel, dispatch }: PanelProps) {
       <button type="button" className={`${PRIMARY} mt-2`} onClick={() => void logout()}>
         Sign out
       </button>
+      {/* The same fallback as the landing page's version. */}
+      <p className={VERSION}>Version {Meteor.settings.public?.appVersion || 'development'}</p>
     </>
   );
 }

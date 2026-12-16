@@ -399,6 +399,19 @@ describe('AccountsMenu, logged in', () => {
     expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
   });
 
+  it('shows the running version under the sign-out button', async () => {
+    const saved = Meteor.settings.public;
+    Meteor.settings.public = { appVersion: '3.5.0-1' };
+    try {
+      await signedIn();
+      await userEvent.click(screen.getByRole('link', { name: 'ben' }));
+
+      expect(screen.getByText('Version 3.5.0-1')).toHaveClass('text-muted');
+    } finally {
+      Meteor.settings.public = saved;
+    }
+  });
+
   it('signs out', async () => {
     await signedIn();
     await userEvent.click(screen.getByRole('link', { name: 'ben' }));

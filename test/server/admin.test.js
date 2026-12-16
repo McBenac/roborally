@@ -720,6 +720,21 @@ describe('adminCreateUser', () => {
     expect(await byEmail('ann@elsewhere.org')).toBeUndefined();
   });
 
+  it('takes out of the email username every character a username cannot hold', async () => {
+    await asAdminWith();
+
+    const id = await create({ email: 'new%rally@example.com' });
+
+    expect((await stored(id)).profile.name).toBe('newrally');
+  });
+
+  it('refuses a typed username with a character a username cannot hold', async () => {
+    await asAdminWith();
+
+    await expect(create({ name: 'New<b>' })).rejects.toMatchObject({ error: 400 });
+    expect(await byEmail('new@example.com')).toBeUndefined();
+  });
+
   it('creates the account with its password and returns its id', async () => {
     await asAdminWith();
 

@@ -3,13 +3,14 @@ export function ownsDocument(userId: string, doc: { userId?: string } | null | u
   return doc && doc.userId === userId;
 }
 
-import { nameProblem } from './displayName.ts';
+import { nameProblem, toNameChars } from './displayName.ts';
 
-// The fallback username: the local part of the address, lowercased, exactly as written.
-// `Accounts.onCreateUser` in server/accounts.ts uses it when no name was chosen, and the
-// result still has to pass `checkNameAsync` below like any other.
+// The fallback username: the local part of the address, lowercased, with every character a
+// username cannot hold taken out (`José` gives `jose`). `Accounts.onCreateUser` in
+// server/accounts.ts uses it when no name was chosen, and the result still has to pass
+// `checkNameAsync` below like any other.
 export function displayNameFromEmail(address: string) {
-  return address.split('@')[0].toLowerCase();
+  return toNameChars(address.split('@')[0]).toLowerCase();
 }
 
 // Every write of a username goes through here: the shape from ./displayName.ts, then free

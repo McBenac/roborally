@@ -182,13 +182,22 @@ describe('validateLoginAttempt — verification gate', () => {
 });
 
 describe('onCreateUser — the display name every user document carries', () => {
-  it('derives profile.name from the local part of the address, verbatim', async () => {
+  it('derives profile.name from the local part of the address', async () => {
     const { createUser } = await configure();
 
     const user = createUser({}, { _id: 'u1', emails: [{ address: 'ben.morin@example.com' }] });
 
-    // Punctuation is kept as written — the local part is the name.
+    // A dot is a username character, so it stays.
     expect(user.profile).toEqual({ name: 'ben.morin' });
+  });
+
+  it('takes out of the derived name every character a username cannot hold', async () => {
+    const { createUser } = await configure();
+    const nameFor = (address) => createUser({}, { _id: 'u1', emails: [{ address }] }).profile.name;
+
+    expect(nameFor('bob%games@example.com')).toBe('bobgames');
+    expect(nameFor("o'brien+rally@example.com")).toBe("o'brien+rally");
+    expect(nameFor('José@example.com')).toBe('jose');
   });
 
   it('lowercases the name', async () => {

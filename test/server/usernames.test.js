@@ -61,6 +61,10 @@ describe('checkNameAsync', () => {
       reason: 'Username must be 3 to 20 characters long.',
     });
     await expect(checkNameAsync('nobody')).rejects.toMatchObject({ error: 400 });
+    await expect(checkNameAsync('Ann\u200B')).rejects.toMatchObject({
+      error: 400,
+      reason: "Username can only use letters A–Z, digits, spaces, and _ - . ! ? ' + # & * ~ =",
+    });
   });
 });
 

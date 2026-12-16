@@ -347,12 +347,12 @@ describe('wins by default', () => {
   });
 });
 
-// A tie goes to whoever got there first: the account whose latest win, or latest game, is
-// older, since that is when it reached the count. Reached together, in one game: whoever
-// reached the count before it first, and so on down. Equal all the way, or no times at all,
-// fall back to the name, so a tie never trades places between rebuilds.
+// A tie goes to whoever got there most recently: the account whose latest win, or latest game,
+// is newer, since that is when it reached the count. Reached together, in one game: whoever
+// reached the count before it most recently, and so on down. Equal all the way, or no times at
+// all, fall back to the name, so a tie never trades places between rebuilds.
 describe('ties', () => {
-  it('ranks first the player who reached a win count first', async () => {
+  it('ranks first the player who reached a win count most recently', async () => {
     await wonGame('bob', undefined, { stopped: 100 });
     await wonGame('ann', undefined, { stopped: 200 });
     await wonGame('ann', undefined, { stopped: 250 });
@@ -361,12 +361,12 @@ describe('ties', () => {
     await buildHighscores();
 
     expect(await listOf('mostWon')).toEqual([
-      { name: 'ann', value: 2, rank: 1 },
-      { name: 'bob', value: 2, rank: 2 },
+      { name: 'bob', value: 2, rank: 1 },
+      { name: 'ann', value: 2, rank: 2 },
     ]);
   });
 
-  it('ranks first the player whose latest game was created first', async () => {
+  it('ranks first the player whose latest game was created most recently', async () => {
     await Games.insertAsync({ _id: 'early', submitted: 100 });
     await Games.insertAsync({ _id: 'middle', submitted: 200 });
     await Games.insertAsync({ _id: 'late', submitted: 300 });
@@ -378,8 +378,8 @@ describe('ties', () => {
     await buildHighscores();
 
     expect(await listOf('mostPlayed')).toEqual([
-      { name: 'ann', value: 2, rank: 1 },
-      { name: 'bob', value: 2, rank: 2 },
+      { name: 'bob', value: 2, rank: 1 },
+      { name: 'ann', value: 2, rank: 2 },
     ]);
   });
 
@@ -387,7 +387,7 @@ describe('ties', () => {
     await Games.insertAsync({ _id: 'first', submitted: 100 });
     await Games.insertAsync({ _id: 'second', submitted: 200 });
     await Games.insertAsync({ _id: 'together', submitted: 300 });
-    // Both reach 2 games together; ann reached 1 game first.
+    // Both reach 2 games together; ann reached 1 game more recently.
     await playedGame('second', 'ann');
     await playedGame('first', 'zed');
     await playedGame('together', 'ann');
@@ -395,13 +395,13 @@ describe('ties', () => {
 
     await buildHighscores();
 
-    expect((await listOf('mostPlayed')).map(({ name }) => name)).toEqual(['zed', 'ann']);
+    expect((await listOf('mostPlayed')).map(({ name }) => name)).toEqual(['ann', 'zed']);
   });
 
-  it('still puts the higher count first, however late it came', async () => {
-    await wonGame('ann', undefined, { stopped: 100 });
-    await wonGame('bob', undefined, { stopped: 800 });
-    await wonGame('bob', undefined, { stopped: 900 });
+  it('still puts the higher count first, however long ago it came', async () => {
+    await wonGame('ann', undefined, { stopped: 900 });
+    await wonGame('bob', undefined, { stopped: 100 });
+    await wonGame('bob', undefined, { stopped: 200 });
 
     await buildHighscores();
 
@@ -416,7 +416,7 @@ describe('ties', () => {
 
     await buildHighscores();
 
-    expect((await listOf('mostWon')).map(({ name }) => name)).toEqual(['ann', 'dee', 'bob', 'cy']);
+    expect((await listOf('mostWon')).map(({ name }) => name)).toEqual(['bob', 'cy', 'ann', 'dee']);
   });
 });
 

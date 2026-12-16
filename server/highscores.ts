@@ -96,16 +96,17 @@ function standings(
     byAccount.set(userId, standing);
   }
   for (const standing of byAccount.values()) standing.times.sort((a, b) => b - a);
-  return [...byAccount.values()].sort(firstToGetThere).slice(0, LIST_LENGTH);
+  return [...byAccount.values()].sort(mostRecentFirst).slice(0, LIST_LENGTH);
 }
 
-// The higher count first. On a tie, whoever reached it first; if they reached it together, in
-// one game, whoever reached the count before it first, and so on down. Then the name, so a tie
-// never trades places between rebuilds. A missing time counts as long ago.
-function firstToGetThere(a: Standing, b: Standing) {
+// The higher count first. On a tie, whoever reached it most recently, so an active player
+// passes one who stopped; if they reached it together, in one game, whoever reached the count
+// before it most recently, and so on down. Then the name, so a tie never trades places between
+// rebuilds. A missing time counts as long ago.
+function mostRecentFirst(a: Standing, b: Standing) {
   if (a.times.length !== b.times.length) return b.times.length - a.times.length;
   for (let i = 0; i < a.times.length; i++) {
-    if (a.times[i] !== b.times[i]) return a.times[i] - b.times[i];
+    if (a.times[i] !== b.times[i]) return b.times[i] - a.times[i];
   }
   return a.name.localeCompare(b.name);
 }

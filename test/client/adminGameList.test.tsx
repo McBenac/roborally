@@ -171,6 +171,11 @@ describe('the game list', () => {
       await open();
       expect(screen.getByText('Loading...')).toBeVisible();
       expect(names()).toEqual([]);
+      expect(
+        within(screen.getByRole('group', { name: 'Show games' }))
+          .getAllByRole('button')
+          .map((b) => b.textContent)
+      ).toEqual(['All', 'Waiting', 'Live', 'Parked', 'Ended']);
     } finally {
       setSubscriptionsLoading(false);
     }

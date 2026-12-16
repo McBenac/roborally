@@ -131,7 +131,8 @@ export function AdminGameList({ loading, selectedId, onSelect }: AdminGameListPr
             }}
           >
             {label}
-            <span className={FILTER_COUNT}>{count}</span>
+            {/* The games arrive a batch at a time, so a count shown early ticks up as they land. */}
+            {!loading && <span className={FILTER_COUNT}>{count}</span>}
           </button>
         ))}
       </div>

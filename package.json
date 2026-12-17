@@ -1,7 +1,7 @@
 {
   "name": "roborally",
   "description": "RoboRally in Meteor",
-  "version": "3.6.3-2",
+  "version": "3.6.3-3",
   "private": true,
   "repository": {
     "type": "git",

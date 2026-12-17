@@ -1,5 +1,6 @@
 import './config.ts';
 import { createMethod } from 'meteor/jam:method';
+import { chatMessageProblem } from '../chatMessage.ts';
 import { GameState } from '../gamestate.ts';
 import { getUsername } from '../permissions.ts';
 import type { Doc } from '../schemas/infer.ts';
@@ -32,6 +33,11 @@ export const addMessage = createMethod({
     // this cannot resolve to null — the `!` records the TypeError a missing user throws.
     const user = (await Meteor.userAsync())!;
 
+    // The schema says `String`, which takes any length and the empty one; v1 of the schemas
+    // uses plain types only, so the message's own rule stays here, shared with the chat box.
+    const problem = chatMessageProblem(message);
+    if (problem) throw new Meteor.Error(400, problem);
+
     if (gameId !== 'global') {
       const game = await Games.findOneAsync(gameId, { fields: { gamePhase: 1, stopped: 1 } });
       const closesAt = game && chatClosesAt(game);
@@ -41,7 +47,7 @@ export const addMessage = createMethod({
     }
 
     await Chat.insertAsync({
-      message,
+      message: message.trim(),
       gameId,
       userId: user._id,
       author: getUsername(user),

@@ -3893,6 +3893,34 @@ describe('addMessage', () => {
     expect(chat.submitted).toBeTypeOf('number');
   });
 
+  it('stores the message trimmed', async () => {
+    await loginAs({ profile: { name: 'Ben' } });
+
+    await call('addMessage', { message: '  hello  ', gameId: 'g1' });
+
+    expect((await Chat.findOneAsync({ gameId: 'g1' })).message).toBe('hello');
+  });
+
+  // A script can skip the chat box, so the server holds the line itself.
+  it('refuses an empty message, one of only spaces, and one over 500 characters', async () => {
+    await loginAs({ profile: { name: 'Ben' } });
+    const say = (message) => call('addMessage', { message, gameId: 'g1' });
+
+    await expect(say('')).rejects.toMatchObject({
+      error: 400,
+      reason: 'Message cannot be empty.',
+    });
+    await expect(say('   ')).rejects.toMatchObject({ error: 400 });
+    await expect(say('x'.repeat(501))).rejects.toMatchObject({
+      error: 400,
+      reason: 'Message must be at most 500 characters long.',
+    });
+    expect(await Chat.find().countAsync()).toBe(0);
+
+    await say('x'.repeat(500));
+    expect(await Chat.find().countAsync()).toBe(1);
+  });
+
   describe("a finished game's chat", () => {
     const ended = (stopped) =>
       insertGame({ gamePhase: GameState.PHASE.ENDED, winner: 'Nobody', stopped });

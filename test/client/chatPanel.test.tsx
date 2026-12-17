@@ -197,6 +197,24 @@ describe('ChatPanel', () => {
       expect(call).not.toHaveBeenCalled();
     });
 
+    it('sends nothing for a message of only spaces, and keeps it in the box', async () => {
+      const call = vi.spyOn(Meteor, 'callAsync').mockResolvedValue(undefined);
+
+      renderAt(<ChatPanel />);
+      const box = screen.getByPlaceholderText('Enter a message');
+      await userEvent.type(box, '   ');
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      expect(call).not.toHaveBeenCalled();
+      expect(box).toHaveValue('   ');
+    });
+
+    it('holds the box to the length the server takes', () => {
+      renderAt(<ChatPanel />);
+
+      expect(screen.getByPlaceholderText('Enter a message')).toHaveAttribute('maxLength', '500');
+    });
+
     it('keeps the text in the box when the server rejects it', async () => {
       vi.spyOn(Meteor, 'callAsync').mockRejectedValue({ reason: 'You need to login' });
 

@@ -6,6 +6,7 @@ import type { FormEvent } from 'react';
 import type { Mongo } from 'meteor/mongo';
 import { useNavigate } from 'react-router';
 import { useFind, useSubscribe, useTracker } from 'meteor/react-meteor-data';
+import { CHAT_MESSAGE_MAX } from '../../../both/chatMessage.ts';
 import { GameState } from '../../../both/gamestate.ts';
 import { addMessage, chatClosesAt } from '../../../both/methods/chat.ts';
 import { leaveGame } from '../../../both/methods/games.ts';
@@ -104,7 +105,8 @@ export function ChatPanel() {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (draft.length === 0) return;
+    // Only spaces counts as empty; the server refuses it too.
+    if (!draft.trim()) return;
 
     addMessage({ gameId: roomId, message: draft }).then(
       () => setDraft(''),
@@ -169,6 +171,7 @@ export function ChatPanel() {
             name="message"
             type="text"
             placeholder="Enter a message"
+            maxLength={CHAT_MESSAGE_MAX}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
           />

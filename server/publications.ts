@@ -8,10 +8,15 @@ import { JOIN_REQUEST_STATUS, JoinRequests } from '../collections/joinRequests.t
 import { Players } from '../collections/players.ts';
 import { nudgeGameAsync } from './resume.ts';
 
+// Games, a game, its chat and its players go to signed-in users only, as the views that read
+// them do: a visitor sees the landing card, and a server that limits sign-up with
+// ALLOWED_EMAILS / ALLOWED_DOMAINS would otherwise still show its games and chat to anyone.
+//
 // Whole game documents go out to every client here, so the per-turn snapshot — a copy of
 // the players, cards and deck as they were when the current segment started — is projected
 // away. It is several kilobytes, it is server-only bookkeeping, and no template reads it.
 Meteor.publish('games', function () {
+  if (!this.userId) return this.ready();
   return Games.find({}, { limit: 10, sort: { submitted: -1 }, fields: { segmentSnapshot: 0 } });
 });
 
@@ -19,11 +24,13 @@ Meteor.publish('games', function () {
 // so the two feeds are one document to the client, whichever sends it.
 Meteor.publish('game', function (gameId: string) {
   checkArgs({ gameId }, gameIdOnly);
+  if (!this.userId) return this.ready();
   return Games.find({ _id: gameId }, { fields: { segmentSnapshot: 0 } });
 });
 
 Meteor.publish('chat', async function (gameId: string) {
   checkArgs({ gameId }, gameIdOnly);
+  if (!this.userId) return this.ready();
   const size = Math.max(0, (await Chat.find({ gameId }).countAsync()) - 100);
   return Chat.find({ gameId }, { skip: size });
 });
@@ -165,6 +172,7 @@ Meteor.publish('adminGames', async function () {
 // replays a whole segment and the subscription must not sit behind it.
 Meteor.publish('players', function (gameId: string) {
   checkArgs({ gameId }, gameIdOnly);
+  if (!this.userId) return this.ready();
   nudgeGameAsync(gameId, this.userId).catch((err) =>
     console.error(`nudge failed for game ${gameId}`, err)
   );

@@ -97,14 +97,15 @@ function Landing() {
         <hr className={STAR} />
         <p className="mt-0 mb-5 text-base text-muted">
           Based on original <a href="https://github.com/marcelpanse/roborally">work</a> by Marcel
-          Panse and the <a href="https://github.com/blinkingnoise/roborally">fork</a> by Tom Hlina.
+          Panse, the <a href="https://github.com/blinkingnoise/roborally">fork</a> by Tom Hlina and
+          the Meteor 3 <a href="https://github.com/ben-morin/roborally">port</a> by Benjamin Morin.
         </p>
         <div className="flex justify-center gap-3">
-          <a href="https://github.com/ben-morin/roborally" className={PRIMARY}>
+          <a href="https://github.com/McBenac/roborally" className={PRIMARY}>
             GitHub
           </a>
           <a
-            href="https://github.com/ben-morin/roborally/commits/main"
+            href="https://github.com/McBenac/roborally/commits/main"
             target="_blank"
             rel="noreferrer"
             className={GHOST}

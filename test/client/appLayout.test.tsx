@@ -68,9 +68,17 @@ describe('AppLayout', () => {
 
       expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
         'href',
-        'https://github.com/ben-morin/roborally'
+        'https://github.com/McBenac/roborally'
+      );
+      expect(screen.getByRole('link', { name: 'Change log' })).toHaveAttribute(
+        'href',
+        'https://github.com/McBenac/roborally/commits/main'
       );
       expect(screen.getByRole('link', { name: 'Change log' })).toHaveAttribute('target', '_blank');
+      expect(screen.getByRole('link', { name: 'port' })).toHaveAttribute(
+        'href',
+        'https://github.com/ben-morin/roborally'
+      );
     });
   });
 

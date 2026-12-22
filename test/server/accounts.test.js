@@ -7,6 +7,7 @@
 // Accounts is handed.
 import { beforeEach, describe, expect, it } from 'vitest';
 import '../helpers/server.js';
+import { adminCreatingUser } from '../../both/permissions.ts';
 import {
   accountsHooks,
   collectionRules,
@@ -124,13 +125,27 @@ describe('validateNewUser — registration allowlist', () => {
     expect(quiet.newUser(withEmail('BEN@EXAMPLE.COM'))).toBe(true);
   });
 
-  it('allows a user carrying no email address at all', async () => {
+  it('refuses a sign-up carrying no email address, with or without an allowlist', async () => {
+    // createUser accepts a username alone. Without an address the account would get around
+    // the allowlist and, with VERIFY_EMAILS on, the verification gate too.
+    const open = await configure();
+    expect(() => open.newUser({})).toThrow('An email address is required');
+    expect(() => open.newUser({ emails: [] })).toThrow('An email address is required');
+
+    const verifying = await configure({ VERIFY_EMAILS: true });
+    expect(() => verifying.newUser({})).toThrow('An email address is required');
+
+    const byEmail = await configure({ ALLOWED_EMAILS: ['ben@example.com'] });
+    expect(() => byEmail.newUser({})).toThrow('An email address is required');
+
+    const byDomain = await configure({ ALLOWED_DOMAINS: ['example.com'] });
+    expect(() => byDomain.newUser({ emails: [] })).toThrow('An email address is required');
+  });
+
+  it('lets an admin create an account without an address, list or no list', async () => {
     const { newUser } = await configure({ ALLOWED_EMAILS: ['ben@example.com'] });
 
-    // Password accounts always have one; OAuth services need not, and the check bails
-    // out rather than rejecting them.
-    expect(newUser({})).toBe(true);
-    expect(newUser({ emails: [] })).toBe(true);
+    expect(adminCreatingUser.withValue(true, () => newUser({}))).toBe(true);
   });
 });
 

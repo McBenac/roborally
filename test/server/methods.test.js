@@ -3996,6 +3996,42 @@ describe('resendVerificationEmail', () => {
 
     expect(send).toHaveBeenCalledWith('u2');
   });
+
+  it('refuses in production without MAIL_URL, before looking the address up', async () => {
+    await Meteor.users.insertAsync({
+      _id: 'u3',
+      emails: [{ address: 'pending@example.com', verified: false }],
+    });
+    const send = vi.spyOn(Accounts, 'sendVerificationEmail').mockImplementation(() => {});
+    const previous = process.env.MAIL_URL;
+    delete process.env.MAIL_URL;
+    Meteor.isDevelopment = false;
+    try {
+      await expect(
+        call('resendVerificationEmail', { email: 'pending@example.com' })
+      ).rejects.toMatchObject({ error: 409 });
+      await expect(
+        call('resendVerificationEmail', { email: 'nobody@example.com' })
+      ).rejects.toMatchObject({ error: 409 });
+    } finally {
+      Meteor.isDevelopment = true;
+      if (previous !== undefined) process.env.MAIL_URL = previous;
+    }
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('fails the call when the send fails, rather than leaving the rejection unhandled', async () => {
+    await Meteor.users.insertAsync({
+      _id: 'u4',
+      emails: [{ address: 'pending@example.com', verified: false }],
+    });
+    vi.spyOn(Accounts, 'sendVerificationEmail').mockRejectedValue(new Error('no mail URL'));
+
+    await expect(call('resendVerificationEmail', { email: 'pending@example.com' })).rejects.toThrow(
+      'no mail URL'
+    );
+  });
 });
 
 describe('isEmailAvailable', () => {

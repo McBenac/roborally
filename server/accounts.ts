@@ -47,8 +47,14 @@ Meteor.startup(async () => {
     // The allowlist decides who may sign up. An admin adding a user has already decided.
     if (adminCreatingUser.get()) return true;
 
+    // createUser accepts a username alone. Such an account would walk past the allowlist,
+    // and the verification gate in validateLoginAttempt only looks at accounts that carry
+    // an address, so a sign-up must bring one. The sign-up form always sends it.
     const email = user.emails?.[0]?.address;
-    if (!email || isAllowedEmail(email)) return true;
+    if (!email) {
+      throw new Meteor.Error(403, 'An email address is required to register.');
+    }
+    if (isAllowedEmail(email)) return true;
     throw new Meteor.Error(403, "Email isn't allowed to register on this server.");
   });
 

@@ -3885,26 +3885,29 @@ describe('addMessage', () => {
 
   it('stamps the message with the author and a submission time', async () => {
     const user = await loginAs({ profile: { name: 'Ben' } });
+    const { _id: gameId } = await insertGame();
 
-    await call('addMessage', { message: 'hello', gameId: 'g1' });
+    await call('addMessage', { message: 'hello', gameId });
 
-    const chat = await Chat.findOneAsync({ gameId: 'g1' });
-    expect(chat).toMatchObject({ message: 'hello', gameId: 'g1', userId: user._id, author: 'Ben' });
+    const chat = await Chat.findOneAsync({ gameId });
+    expect(chat).toMatchObject({ message: 'hello', gameId, userId: user._id, author: 'Ben' });
     expect(chat.submitted).toBeTypeOf('number');
   });
 
   it('stores the message trimmed', async () => {
     await loginAs({ profile: { name: 'Ben' } });
+    const { _id: gameId } = await insertGame();
 
-    await call('addMessage', { message: '  hello  ', gameId: 'g1' });
+    await call('addMessage', { message: '  hello  ', gameId });
 
-    expect((await Chat.findOneAsync({ gameId: 'g1' })).message).toBe('hello');
+    expect((await Chat.findOneAsync({ gameId })).message).toBe('hello');
   });
 
   // A script can skip the chat box, so the server holds the line itself.
   it('refuses an empty message, one of only spaces, and one over 500 characters', async () => {
     await loginAs({ profile: { name: 'Ben' } });
-    const say = (message) => call('addMessage', { message, gameId: 'g1' });
+    const { _id: gameId } = await insertGame();
+    const say = (message) => call('addMessage', { message, gameId });
 
     await expect(say('')).rejects.toMatchObject({
       error: 400,
@@ -3919,6 +3922,17 @@ describe('addMessage', () => {
 
     await say('x'.repeat(500));
     expect(await Chat.find().countAsync()).toBe(1);
+  });
+
+  // A game removed while a message was on its way, or an id made up in the console: the row
+  // would belong to nothing, and nothing would ever remove it.
+  it('refuses a game that does not exist', async () => {
+    await loginAs({ profile: { name: 'Ben' } });
+
+    await expect(call('addMessage', { message: 'hi', gameId: 'missing' })).rejects.toMatchObject({
+      error: 404,
+    });
+    expect(await Chat.find().countAsync()).toBe(0);
   });
 
   describe("a finished game's chat", () => {

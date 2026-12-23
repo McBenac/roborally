@@ -18,7 +18,7 @@ const PREVIEW = '[&_span]:text-[13px] [&_span]:text-muted';
 const BOARD_TITLE =
   'mt-1 mb-0 font-display text-xs font-semibold tracking-[.08em] text-muted uppercase';
 const CHANGE_BOARD =
-  'inline-flex h-10 items-center justify-center rounded-control border border-white/22 px-4 text-sm font-semibold text-white no-underline hover:border-white/40 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'inline-flex h-10 max-md:h-11 items-center justify-center rounded-control border border-white/22 px-4 text-sm font-semibold text-white no-underline hover:border-white/40 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 
 // Larger than board select's, because the lobby's left column has the room: 384px across a
 // 12-wide board. A tall board shrinks, so the panel stays near the height of the column beside it.
@@ -51,16 +51,19 @@ export function SelectedBoard() {
       <hr className="star-well mt-3 mb-7" />
       {/* clear: both, because the panel above it ends in floated captions of its own. As
           wide as the board, so its two floated captions sit under the board's corners. */}
-      <div className={`selected-board mx-auto w-fit ${PREVIEW}`} style={{ clear: 'both' }}>
-        {/* Only the seats the game has: a new number redraws the preview for everybody. */}
-        {board && game && (
-          <Thumbnail
-            board={board}
-            tileSize={lobbyTileSize(board)}
-            showTitle={false}
-            showStart={game.max_player}
-          />
-        )}
+      <div className="@container clear-both">
+        <div className={`selected-board mx-auto w-fit ${PREVIEW}`}>
+          {/* Only the seats the game has: a new number redraws the preview for everybody. */}
+          {board && game && (
+            <Thumbnail
+              board={board}
+              tileSize={lobbyTileSize(board)}
+              fit
+              showTitle={false}
+              showStart={game.max_player}
+            />
+          )}
+        </div>
       </div>
       {game && game.userId === userId && (
         // The captions inside .selected-board float, so this row has to clear them; the

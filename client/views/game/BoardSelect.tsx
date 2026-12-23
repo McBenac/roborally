@@ -17,7 +17,7 @@ import { useRouteParam } from '../useRouteParam.ts';
 // stylesheet, not by the order they are written in the class attribute.
 const TABLIST = 'inline-flex gap-1 rounded-full bg-raised p-1';
 const TAB =
-  'h-9 cursor-pointer rounded-full border-0 px-[18px] text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'h-9 max-md:h-11 max-md:px-3 cursor-pointer rounded-full border-0 px-[18px] text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const TAB_ACTIVE = 'bg-teal text-navy';
 const TAB_IDLE = 'bg-transparent text-white/70 hover:bg-raised-hover hover:text-white';
 // Four 268px choices with this gap need 1108px; the page's one panel gives 1152 inside. The

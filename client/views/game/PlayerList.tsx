@@ -88,7 +88,7 @@ export function PlayerList() {
                     gameShape={game?.robotShape}
                   />
                 )}
-                <UserName userId={player.userId} name={player.name} />
+                <UserName className="min-w-0 truncate" userId={player.userId} name={player.name} />
                 {game && dismiss !== 'hidden' && (
                   <DismissButton
                     className="ml-auto"

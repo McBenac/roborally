@@ -12,7 +12,7 @@ const EYEBROW = 'mb-2 block text-xs font-semibold tracking-[.08em] text-muted up
 // The eyebrow's look under the panel's title, saying what kind of thing the title names.
 const KIND = 'mt-1 block text-xs font-semibold tracking-[.08em] text-muted uppercase';
 const INPUT =
-  'block h-10 w-full rounded-control border border-white/16 bg-raised px-3 text-sm text-white placeholder:text-muted focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'block h-10 w-full rounded-control border border-white/16 bg-raised px-3 text-sm text-white placeholder:text-muted focus:border-teal max-md:text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const NOTE = 'mt-2 mb-0 text-xs text-muted';
 const BTN =
   'inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-control px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';

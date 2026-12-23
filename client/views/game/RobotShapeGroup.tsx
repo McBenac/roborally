@@ -20,7 +20,7 @@ const TILE =
   'flex h-16 flex-col items-center justify-center gap-[5px] rounded-control border-0 px-0.5 text-xs leading-none font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 // Two lines in a tile's height where five fit a row; else a 32px radio, the lobby's other look.
 const CHOOSE =
-  'col-span-2 flex h-8 items-center justify-center rounded-full border-0 px-2 text-sm leading-none font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal @min-[300px]:col-span-1 @min-[300px]:h-16 @min-[300px]:rounded-control @min-[300px]:px-0.5 @min-[300px]:leading-tight @min-[300px]:whitespace-normal';
+  'col-span-2 flex h-8 max-md:min-h-11 items-center justify-center rounded-full border-0 px-2 text-sm leading-none font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal @min-[300px]:col-span-1 @min-[300px]:h-16 @min-[300px]:rounded-control @min-[300px]:px-0.5 @min-[300px]:leading-tight @min-[300px]:whitespace-normal';
 const CHECKED = 'cursor-pointer bg-teal text-navy';
 const IDLE = 'cursor-pointer bg-transparent text-white/70 hover:bg-raised-hover hover:text-white';
 

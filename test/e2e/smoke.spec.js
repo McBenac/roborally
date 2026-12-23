@@ -119,6 +119,16 @@ test('a new player signs up, creates a game and plays a register', async ({ page
     await expect(page.locator('.selected-board .board-thumbnail')).toHaveId(boardName);
   };
 
+  await test.step('the lobby fits a phone', async () => {
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(wide).toBe(0);
+    await page.setViewportSize(desktop);
+  });
+
   await test.step('change the board, then change it back', async () => {
     // `default` is already selected, so a single selection would prove nothing; going
     // through risky_exchange makes both round trips observable. Both boards are on the

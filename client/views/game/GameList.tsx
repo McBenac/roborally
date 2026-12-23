@@ -20,7 +20,7 @@ const ACTIVE = { winner: null, started: true } as unknown as Mongo.Selector<Game
 // The whole row is the link, so hovering or clicking anywhere on it is hovering or clicking
 // the name: the row lifts and the title turns teal together.
 const ROW =
-  'flex items-baseline justify-between gap-4 rounded-control bg-raised px-4 py-3 text-white hover:bg-raised-hover hover:text-teal';
+  'flex items-baseline justify-between gap-4 max-md:flex-col max-md:gap-1 max-md:text-left max-md:wrap-anywhere rounded-control bg-raised px-4 py-3 text-white hover:bg-raised-hover hover:text-teal';
 const TITLE = 'text-lg font-semibold';
 const META = 'text-sm text-muted';
 const EMPTY = 'text-base text-muted';
@@ -79,7 +79,7 @@ export function GameList() {
             )}
           />
         ) : (
-          !loading && <p className={EMPTY}>No open games at the moment, create one at the right.</p>
+          !loading && <p className={EMPTY}>No open games at the moment, create one.</p>
         )}
       </div>
       <div className="mt-10">

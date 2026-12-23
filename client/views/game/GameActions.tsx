@@ -24,7 +24,7 @@ import { useGameFeed } from './useGameFeed.ts';
 const BTN =
   'inline-flex items-center justify-center rounded-control px-4 font-semibold no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const BTN_LG = `${BTN} h-12 w-full text-base`;
-const BTN_MD = `${BTN} h-10 text-sm`;
+const BTN_MD = `${BTN} h-10 text-sm max-md:h-11`;
 const PRIMARY =
   'bg-brand text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)] hover:text-white';
 const PRIMARY_OFF = 'cursor-not-allowed border-0 bg-brand text-white opacity-45';

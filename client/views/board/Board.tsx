@@ -17,14 +17,19 @@ import type { Game } from '../../../collections/games.ts';
 import { Players } from '../../../collections/players.ts';
 import type { Player, PlayerDoc } from '../../../collections/players.ts';
 import { modalAlert } from '../../helper/modalDialogs.ts';
+import { tileSizeFor } from '../../lib/boardFit.ts';
+import type { BoardFit } from '../../lib/boardFit.ts';
 import { markerSrc, robotSrc } from '../../lib/robotPictures.ts';
 import { useRouteParam } from '../useRouteParam.ts';
 import { ArrowRightCircle } from '../icons/ArrowRightCircle.tsx';
+import { ArrowsHorizontal } from '../icons/ArrowsHorizontal.tsx';
+import { ArrowsVertical } from '../icons/ArrowsVertical.tsx';
 import { CheckCircle } from '../icons/CheckCircle.tsx';
 import { Circle } from '../icons/Circle.tsx';
 import { accountRobotShape } from '../users/robotShape.ts';
 import { accountName, UserName } from '../users/UserName.tsx';
 import { Tiles } from './Tiles.tsx';
+import { useBoardFit } from './useBoardFit.ts';
 
 // The caption over a placeholder board; `board-missing` is what the test reads.
 const MISSING =
@@ -51,14 +56,18 @@ const CHIP_DONE = 'bg-checkpoint-visited text-white';
 const CHIP_ROW = 'm-0 grid list-none gap-1 p-0';
 // The strip's box at game over: two 30px chip rows, the 4px between them and 6px of padding.
 const WINNER_BAR =
-  'mx-auto mb-3 flex h-19 items-center justify-center rounded-control bg-navy-deep px-4 text-center';
+  'mx-auto mb-3 flex h-19 min-w-[min(312px,100%)] items-center gap-1 rounded-control bg-navy-deep p-1.5 text-center';
+const STRIP =
+  'announce-bar mx-auto mb-3 flex min-w-[min(312px,100%)] gap-1 rounded-control bg-navy-deep p-1.5';
+const FIT_BUTTON =
+  'flex w-9 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-card border border-white/22 bg-transparent p-0 text-white/78 hover:border-white/40 hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 
 /**
  * The board width under which the chips read their short labels. The full ones need a
- * 458px strip inside its padding to stay at 12px; under that, abbreviating reads better
- * than shrinking them.
+ * 458px row to stay at 12px, beside the 40px of the fit button and the strip's padding;
+ * under that, abbreviating reads better than shrinking them.
  */
-const SHORT_CHIP_WIDTH = 470;
+const SHORT_CHIP_WIDTH = 510;
 /** The tile size before the board has been measured, and when there is nothing to measure. */
 const DEFAULT_TILE_SIZE = 50;
 /** How far in from the robot's facing edge a beam starts. */
@@ -169,6 +178,22 @@ function ChipRow({
         </li>
       ))}
     </ol>
+  );
+}
+
+/** One button for both sizes: it shows, and says, what a press gives. */
+function FitButton({ fit, onToggle }: { fit: BoardFit; onToggle: () => void }) {
+  const label = fit === 'width' ? 'Fit board to height' : 'Fit board to width';
+  return (
+    <button
+      type="button"
+      className={FIT_BUTTON}
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+    >
+      {fit === 'width' ? <ArrowsVertical size={18} /> : <ArrowsHorizontal size={18} />}
+    </button>
   );
 }
 
@@ -391,6 +416,8 @@ export function Board() {
   );
 
   const boardRef = useRef<HTMLDivElement>(null);
+  const spaceRef = useRef<HTMLDivElement>(null);
+  const [fit, toggleFit] = useBoardFit();
   const [tileSize, setTileSize] = useState(DEFAULT_TILE_SIZE);
   // One element per robot, by player id, for the glide below.
   const robotEls = useRef(new Map<string, HTMLDivElement>());
@@ -408,41 +435,38 @@ export function Board() {
   const rows = board.height;
   const showBoard = game !== undefined;
 
-  // The tile size is the board element's width divided across the columns, re-measured
-  // on a window resize and whenever the element's own box changes. The `--tile-size`
-  // custom property is what game.css sizes the tiles, robots and markers from; the
-  // element's own width and height are pinned so the floated tiles wrap exactly once.
+  // The tile size comes from `.board-space`, an unseen box as wide as the column and as tall
+  // as the window leaves room for. Not from the board: a board that watches itself answers its
+  // own resize. The `--tile-size` custom property is what game.css sizes the tiles, robots and
+  // markers from; the board's own width and height are pinned so the floated tiles wrap
+  // exactly once.
   useLayoutEffect(() => {
     const el = boardRef.current;
-    if (!el) return;
+    const space = spaceRef.current;
+    if (!el || !space) return;
 
     const measure = () => {
-      el.style.width = '100%';
-      const size = Math.floor(el.offsetWidth / columns);
-      el.style.setProperty('--tile-size', `${size}px`);
-      el.style.width = `${size * columns}px`;
       // One row more than the tiles: the parking row, where a robot that is out or waiting
       // to re-enter sits (removePlayerWithDelay parks at y = board.height).
+      const size = tileSizeFor(fit, {
+        width: space.offsetWidth,
+        height: space.offsetHeight,
+        columns,
+        rows: rows + 1,
+      });
+      el.style.setProperty('--tile-size', `${size}px`);
+      el.style.width = `${size * columns}px`;
       el.style.height = `${size * (rows + 1)}px`;
       setTileSize(size);
     };
     measure();
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const debounced = () => {
-      clearTimeout(timer);
-      timer = setTimeout(measure, 100);
-    };
-    window.addEventListener('resize', debounced);
-    const observer =
-      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(debounced);
-    observer?.observe(el);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('resize', debounced);
-      observer?.disconnect();
-    };
-  }, [columns, rows, showBoard]);
+    // jsdom has none.
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(space);
+    return () => observer.disconnect();
+  }, [columns, rows, showBoard, fit]);
 
   // The robot glide. A robot whose tile changed since the last render stands on its new tile
   // at once, and a transform carries it there from where it was visible. A transform, not
@@ -535,36 +559,38 @@ export function Board() {
     selectRespawnDirection({ gameId: game._id, direction }).catch(reportRefusal);
 
   return (
-    <>
+    <div className="relative">
+      <div ref={spaceRef} className="board-space" aria-hidden="true" />
       {gameEnded ? (
         // The notice takes the strip's place and its box, so the board under it stays put:
         // a finished game can still be looked at, as the template had it. The card panel's
         // heading already says "Game over".
         <div className={WINNER_BAR} style={{ width: `${boardWidth}px` }}>
-          <h3 className="m-0 text-2xl leading-tight">
+          <h3 className="m-0 min-w-0 flex-1 text-2xl leading-tight">
             <UserName userId={game.winnerUserId} name={game.winner ?? ''} /> has won the game!
           </h3>
+          <FitButton fit={fit} onToggle={toggleFit} />
         </div>
       ) : (
         // `announce-bar` is contract: the browser journey reads its chips. The strip is as
         // wide as the board under it, and stays up, unlit, while the players program, so the
         // board does not drop when a register starts.
-        <div
-          className="announce-bar @container mx-auto mb-3 flex flex-col gap-1 rounded-control bg-navy-deep p-1.5"
-          style={{ width: `${boardWidth}px` }}
-        >
-          <ChipRow
-            chips={game.announce ? registerChips(game) : unlit(registerChips(game))}
-            label="Registers"
-            columns="grid-cols-5"
-            short={shortChipLabels}
-          />
-          <ChipRow
-            chips={game.announce ? playPhaseChips(game) : unlit(playPhaseChips(game))}
-            label="Play phases"
-            columns="grid-cols-4"
-            short={shortChipLabels}
-          />
+        <div className={STRIP} style={{ width: `${boardWidth}px` }}>
+          <div className="@container flex min-w-0 flex-1 flex-col gap-1">
+            <ChipRow
+              chips={game.announce ? registerChips(game) : unlit(registerChips(game))}
+              label="Registers"
+              columns="grid-cols-5"
+              short={shortChipLabels}
+            />
+            <ChipRow
+              chips={game.announce ? playPhaseChips(game) : unlit(playPhaseChips(game))}
+              label="Play phases"
+              columns="grid-cols-4"
+              short={shortChipLabels}
+            />
+          </div>
+          <FitButton fit={fit} onToggle={toggleFit} />
         </div>
       )}
       {/* `#board` is contract: the browser journey checks its position and `--tile-size`. */}
@@ -673,6 +699,6 @@ export function Board() {
           />
         )}
       </div>
-    </>
+    </div>
   );
 }

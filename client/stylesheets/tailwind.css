@@ -13,6 +13,11 @@
 /* Element defaults. Preflight resets every element to nothing; these are the few the app
    sets for the whole document, most of them what base.scss used to set. */
 @layer base {
+  /* The board's height follows its width, so a scrollbar that takes width as it comes could
+     make the board shorter, go, and come back, forever. */
+  html {
+    scrollbar-gutter: stable;
+  }
   body {
     overflow-x: scroll;
     /* The teal ground the panels sit on, and the white text on them. */

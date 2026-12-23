@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The board in play. jsdom does no layout and has no Web Animations, so `#board` gets an
-// offsetWidth and every element an `animate`/`getAnimations` pair — the one input the
+// The board in play. jsdom does no layout and has no Web Animations, so `.board-space`
+// gets a width and a height and every element an `animate`/`getAnimations` pair — the one input the
 // geometry hangs off, and the two calls the glide and the lasers make. The inert
 // `useTracker`/`useFind` stubs read the collections once per render, so a test that moves
 // a robot re-renders the board itself.
@@ -41,17 +41,39 @@ type Overrides = Record<string, unknown>;
 const animate = vi.fn();
 const inFlight = new WeakMap<Element, Animation[]>();
 let boardWidth = BOARD_PX;
+let spaceHeight = 0;
+// The observers' callbacks, for a test to call as the browser does when the box changes.
+let resized: (() => void)[] = [];
 
 beforeEach(async () => {
   resetFakeCollections();
   resetRouter();
   await loginAs('me');
   boardWidth = BOARD_PX;
+  spaceHeight = 0;
+  resized = [];
+  localStorage.clear();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resized.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
   animate.mockReset();
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
     configurable: true,
     get(this: HTMLElement) {
-      return this.id === 'board' ? boardWidth : 0;
+      return this.className === 'board-space' ? boardWidth : 0;
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.className === 'board-space' ? spaceHeight : 0;
     },
   });
   Element.prototype.animate = function (this: Element, ...args: unknown[]) {
@@ -65,6 +87,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -182,20 +205,35 @@ describe('tile geometry', () => {
     expect(robot().style.top).toBe(`${4 * TILE}px`);
   });
 
-  it('re-measures after the window is resized, once the resize has settled', async () => {
-    vi.useFakeTimers();
+  it('re-measures at once when its room changes', async () => {
     const { game } = await openBoard();
     renderAt(<Board />);
     expect(board().style.getPropertyValue('--tile-size')).toBe('50px');
 
     boardWidth = game.board().width * 40;
-    act(() => window.dispatchEvent(new Event('resize')));
-    act(() => vi.advanceTimersByTime(50));
-    expect(board().style.getPropertyValue('--tile-size')).toBe('50px');
+    act(() => resized.forEach((callback) => callback()));
 
-    act(() => vi.advanceTimersByTime(60));
     expect(board().style.getPropertyValue('--tile-size')).toBe('40px');
     expect(robot().style.left).toBe('0px');
+  });
+
+  it('switches between the two fits and remembers the choice', async () => {
+    const user = userEvent.setup();
+    const { game } = await openBoard();
+    spaceHeight = (game.board().height + 1) * 30;
+    const { unmount } = renderAt(<Board />);
+    expect(board().style.getPropertyValue('--tile-size')).toBe('50px');
+
+    await user.click(screen.getByRole('button', { name: 'Fit board to height' }));
+    expect(board().style.getPropertyValue('--tile-size')).toBe('30px');
+    expect(board().style.height).toBe(`${spaceHeight}px`);
+
+    unmount();
+    renderAt(<Board />);
+    expect(board().style.getPropertyValue('--tile-size')).toBe('30px');
+
+    await user.click(screen.getByRole('button', { name: 'Fit board to width' }));
+    expect(board().style.getPropertyValue('--tile-size')).toBe('50px');
   });
 });
 
@@ -657,7 +695,7 @@ describe('the announce strip', () => {
     const { game } = await openBoard({
       game: { announce: true, playPhaseCount: 3, playPhase: GameState.PLAY_PHASE.LASERS },
     });
-    // 12 tiles at 36px is a 432px strip, under the 470px the full labels need.
+    // 12 tiles at 36px is a 432px strip, under the 510px the full labels need.
     boardWidth = game.board().width * 36;
 
     renderAt(<Board />);

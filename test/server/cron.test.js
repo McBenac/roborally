@@ -1031,6 +1031,31 @@ describe(UNSTARTED, () => {
     expect(await Players.find({ gameId: game._id }).countAsync()).toBe(1);
   });
 
+  // The other order: the start read the game before the job got there, and writes after the
+  // job's claim but before the game is gone. The claim moved `step`, so the start's claim,
+  // still holding the old one, has to lose instead of starting a game that is being removed.
+  it('makes a start that read the game before the claim lose', async () => {
+    const owner = await user('owner', { online: false });
+    const game = await insertGame({ userId: owner, started: false });
+    await insertPlayer(game._id, { userId: owner });
+    const readByStart = await Games.findOneAsync(game._id);
+    // The first removal waits for the start, so the game is still there when it writes.
+    const removeChat = Chat.removeAsync.bind(Chat);
+    let started;
+    vi.spyOn(Chat, 'removeAsync').mockImplementationOnce(async (selector) => {
+      started = await readByStart.advanceAsync({
+        $set: { started: true, gamePhase: GameState.PHASE.DEAL },
+      });
+      return removeChat(selector);
+    });
+
+    await runWithRecheck(UNSTARTED);
+
+    expect(started).toBe(false);
+    expect(await Games.findOneAsync(game._id)).toBeUndefined();
+    expect(await Players.find({ gameId: game._id }).countAsync()).toBe(0);
+  });
+
   // An account with no `status` at all has never been through mizzao:user-status. Nothing
   // is known about it, so its game stays, and the games after it are still looked at.
   it('keeps the game of an owner with no presence record, and goes on to the next', async () => {

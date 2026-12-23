@@ -126,8 +126,15 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
     refusal = new Meteor.Error(403, 'Game is full.');
   }
   if (!refusal) return;
+  // A start that claimed the game after the checks above may still have read this seat: it
+  // gives the robot a start point, and then the seat is in the game. The removal waits on
+  // that, so the two cannot cross; a start that finds the seat gone reads the seats again
+  // (`placeRobotsAsync`).
+  const removed = await Players.removeAsync(
+    now ? { _id: playerId, start: { $exists: false } } : playerId
+  );
+  if (!removed && (await Players.findOneAsync(playerId))) return;
   await Cards.removeAsync({ playerId });
-  await Players.removeAsync(playerId);
   throw refusal;
 }
 
@@ -625,7 +632,16 @@ export const startGame = createMethod({
 });
 
 // Every seated player onto a start point, or a refusal when the seats do not fit the game.
+// A join still writing its seat as the claim landed can give the seat back after the read
+// below (`takeSeatAsync`); its save then finds no row, and the seats are read again. Joins
+// after the claim are refused, so the seats only get fewer and this ends.
 async function placeRobotsAsync(game: Game) {
+  while (!(await placeSeatsAsync(game))) {
+    // Read again.
+  }
+}
+
+async function placeSeatsAsync(game: Game) {
   const players = await Players.find({ gameId: game._id }).fetchAsync();
   if (players.length < Math.max(1, game.min_player)) {
     throw new Meteor.Error(403, 'Not enough players.');
@@ -655,8 +671,9 @@ async function placeRobotsAsync(game: Game) {
     player.direction = start.direction;
     player.robotId = i;
     player.start = start;
-    await player.saveAsync();
+    if (!(await player.saveAsync())) return false;
   }
+  return true;
 }
 
 // A seat in a started game goes through a request the owner answers, and the robot enters

@@ -11,7 +11,7 @@ import { Cards } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { Games } from '../../collections/games.ts';
-import { Players } from '../../collections/players.ts';
+import { Player, Players } from '../../collections/players.ts';
 import { ensureIndexesAsync } from '../../server/indexes.ts';
 
 const call = (name, ...args) => Meteor.callAsync(name, ...args);
@@ -159,6 +159,69 @@ describe('a second start', () => {
 
     expect(await startLines(gameId)).toHaveLength(1);
     await expectEveryRobotPlaced(gameId, 2);
+  });
+});
+
+describe('a join under way as the start reads the seats', () => {
+  it('keeps a seat the start placed, and the game starts with it', async () => {
+    const owner = await loginAs();
+    const gameId = await call('createGame', { name: 'race' });
+    await Games.updateAsync(gameId, { $set: { min_player: 2 } });
+    const late = await loginAs();
+    const insert = Players.insertAsync.bind(Players);
+    let start;
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      const id = await insert(doc);
+      // The start claims and places both seats before the join checks the game again.
+      await loginAs(owner._id);
+      start = call('startGame', { gameId });
+      await pause(50);
+      return id;
+    });
+
+    await expect(joinGameAsync(gameId, late)).resolves.toBe(true);
+    await start;
+
+    await expectEveryRobotPlaced(gameId, 2);
+    expect(await Cards.find({ gameId }).countAsync()).toBe(2);
+    expect((await Games.findOneAsync(gameId)).started).toBe(true);
+  });
+
+  it('reads the seats again when the join gave its seat back before it was placed', async () => {
+    const owner = await loginAs();
+    const gameId = await call('createGame', { name: 'race' });
+    await Games.updateAsync(gameId, { $set: { min_player: 2 } });
+    const late = await loginAs();
+    const insert = Players.insertAsync.bind(Players);
+    const save = Player.prototype.saveAsync;
+    let start;
+    let join = null;
+    let placing;
+    const reachedPlacing = new Promise((resolve) => (placing = resolve));
+    // The start has read both seats; the first save waits until the join has given its seat
+    // back, so the second save finds no row.
+    vi.spyOn(Player.prototype, 'saveAsync').mockImplementationOnce(async function () {
+      placing();
+      await join.catch(() => {});
+      return await save.call(this);
+    });
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      const id = await insert(doc);
+      await loginAs(owner._id);
+      start = call('startGame', { gameId });
+      await reachedPlacing;
+      return id;
+    });
+
+    join = joinGameAsync(gameId, late);
+    await expect(join).rejects.toMatchObject({ error: 403, reason: 'Game already started.' });
+    await expect(start).rejects.toMatchObject({ error: 403, reason: 'Not enough players.' });
+
+    const game = await Games.findOneAsync(gameId);
+    expect(game.started).toBe(false);
+    expect(game.lastStepAt).toBeNull();
+    expect(await Players.find({ gameId }).countAsync()).toBe(1);
+    expect(await Cards.find({ gameId }).countAsync()).toBe(1);
   });
 });
 

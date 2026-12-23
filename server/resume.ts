@@ -184,9 +184,11 @@ export async function nudgeGameAsync(gameId: string, userId: string | null) {
 }
 
 // Fire-and-forget, so neither branch may reject: without a handler a failed replay is an
-// unhandled rejection. A failure cannot recover — but the game's `lastStepAt` was touched
-// at the start of the attempt, so once that is STALL_MS old again the next sweep tries
-// once more, up to MAX_RESUME_ATTEMPTS.
+// unhandled rejection. Every failure counts towards MAX_RESUME_ATTEMPTS, but how soon the next
+// attempt comes depends on where it failed. A replay that fails after resumeAsync's touch has
+// stamped `lastStepAt`, so the next sweep tries once that is STALL_MS old again. A missing
+// snapshot throws before the touch, so `lastStepAt` stays as old as it was: every sweep counts
+// one attempt, once a minute, and every nudgeGameAsync counts one at once.
 //
 // Nothing is logged on the way in: `needsDriver` passes every PROGRAM game, and resumeAsync
 // leaves the ones a human still owes cards for alone — without ever stamping `lastStepAt`, so

@@ -65,7 +65,7 @@ export function PlayerOptions() {
 
   return (
     <>
-      <h3 className="mt-0 text-2xl">Player options</h3>
+      <h3 className="mt-0 text-lg">Player options</h3>
       <hr className="star-well mt-3 mb-7" />
       <dl>
         <dt id={labelId} className={LABEL}>

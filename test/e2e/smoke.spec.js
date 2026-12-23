@@ -68,9 +68,9 @@ test('a new player signs up, creates a game and plays a register', async ({ page
       'font-family',
       /^Montserrat/
     );
-    // @layer components: the panel, and the star divider's 5px rule beating Preflight's `hr`.
+    // @layer components: the panel, and the star divider's 2px rule beating Preflight's `hr`.
     await expect(page.locator('.panel').first()).toHaveCSS('background-color', 'rgb(44, 62, 80)');
-    await expect(page.locator('hr.star-well').first()).toHaveCSS('height', '5px');
+    await expect(page.locator('hr.star-well').first()).toHaveCSS('height', '2px');
     // @layer utilities: the accounts item's link is a 40px row like Games and Ranking.
     await expect(page.locator('#login-buttons a')).toHaveCSS('height', '40px');
   });
@@ -118,6 +118,16 @@ test('a new player signs up, creates a game and plays a register', async ({ page
     await expect(page).toHaveURL(new RegExp(`/games/${gameId}$`));
     await expect(page.locator('.selected-board .board-thumbnail')).toHaveId(boardName);
   };
+
+  await test.step('the lobby fits a phone', async () => {
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(wide).toBeLessThanOrEqual(0);
+    await page.setViewportSize(desktop);
+  });
 
   await test.step('change the board, then change it back', async () => {
     // `default` is already selected, so a single selection would prove nothing; going
@@ -204,6 +214,21 @@ test('a new player signs up, creates a game and plays a register', async ({ page
     // The reason names the offending field, rather than the generic 'Validation failed'
     // that the raw ValidationError would have carried to the browser.
     expect(result?.reason).toMatch(/Name/);
+  });
+
+  await test.step('the board page fits a phone', async () => {
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The tile is the window's width in twelfths, so this also waits for the new layout: 31px, or
+    // 30px where the browser draws a scrollbar beside the page, as it does on Linux.
+    await expect(page.locator('#board')).toHaveCSS('--tile-size', /^3[01]px$/);
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(wide).toBeLessThanOrEqual(0);
+    await expect(page.getByRole('button', { name: /Fit board/ })).toBeHidden();
+    await page.setViewportSize(desktop);
+    await expect(page.getByRole('button', { name: /Fit board/ })).toBeVisible();
   });
 
   await test.step('program five cards', async () => {

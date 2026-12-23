@@ -37,7 +37,7 @@ const LISTS: List[] = [
 // Board select's pill tabs.
 const TABLIST = 'inline-flex gap-1 rounded-full bg-raised p-1';
 const TAB =
-  'h-9 cursor-pointer rounded-full border-0 px-[18px] text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'h-9 max-md:h-11 max-md:px-3 cursor-pointer rounded-full border-0 px-[18px] text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const TAB_ACTIVE = 'bg-teal text-navy';
 const TAB_IDLE = 'bg-transparent text-white/70 hover:bg-raised-hover hover:text-white';
 
@@ -138,7 +138,7 @@ export function Ranking() {
 
   return (
     <>
-      <h2 className="mt-0 text-3xl">Ranking</h2>
+      <h2 className="mt-0 text-[22px]">Ranking</h2>
       <hr className="star-well mt-3 mb-7" />
       <div role="tablist" aria-label="Ranking lists" className={TABLIST}>
         {LISTS.map((item, index) => (

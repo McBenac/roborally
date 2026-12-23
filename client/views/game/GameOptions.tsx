@@ -49,7 +49,7 @@ export function GameOptions() {
 
   return (
     <>
-      <h3 className="mt-0 text-2xl">Game options</h3>
+      <h3 className="mt-0 text-lg">Game options</h3>
       <hr className="star-well mt-3 mb-7" />
       <dl>
         <dt id={labelId} className="text-sm font-semibold text-muted">

@@ -331,10 +331,17 @@ async function tryToMovePlayer(
       const pushedPlayer = isPlayerOnTile(players, p.position.x + step.x, p.position.y + step.y);
       if (pushedPlayer !== null) {
         console.log(`trying to push player ${pushedPlayer.name}`);
-        if (p.hasOptionCard('ramming_gear')) {
+        const rammed = p.hasOptionCard('ramming_gear');
+        if (rammed) {
           await pushedPlayer.addDamageAsync(1);
         }
         makeMove = await tryToMovePlayer(players, pushedPlayer, step, cleanups);
+        // A robot that moves is saved, and checked for death, by its own move above. One
+        // that cannot be pushed was still bumped into, and the bump's damage is saved here
+        // or nowhere.
+        if (rammed && !makeMove) {
+          await checkRespawnsAndUpdateDb(pushedPlayer, cleanups);
+        }
       }
       if (makeMove) {
         console.log(

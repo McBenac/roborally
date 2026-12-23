@@ -176,6 +176,61 @@ describe('playCard: pushing', () => {
 
     expect((await Players.findOneAsync(pushed._id)).damage).toBe(1);
   });
+
+  // The card: "Whenever your robot pushes or bumps into another robot, that robot receives
+  // 10% damage." A robot that cannot be pushed is still bumped into.
+  it('ramming_gear damages a robot that a wall keeps from being pushed', async () => {
+    const board = stubBoard();
+    board.getTile(2, 1).addWall(GameLogic.RIGHT);
+    const game = await insertGame();
+    const mover = await insertPlayer(game._id, {
+      direction: GameLogic.RIGHT,
+      position: { x: 1, y: 1 },
+      optionCards: { ramming_gear: true },
+    });
+    const blocked = await insertPlayer(game._id, {
+      direction: GameLogic.UP,
+      position: { x: 2, y: 1 },
+      damage: 0,
+    });
+
+    await GameLogic.playCard(mover, CARD.STEP_FORWARD);
+
+    expect((await Players.findOneAsync(mover._id)).position).toEqual({ x: 1, y: 1 });
+    const doc = await Players.findOneAsync(blocked._id);
+    expect(doc.position).toEqual({ x: 2, y: 1 });
+    expect(doc.damage).toBe(1);
+  });
+
+  it('ramming_gear destroys a blocked robot that the bump takes to ten damage', async () => {
+    vi.useFakeTimers();
+    const board = stubBoard();
+    board.getTile(2, 1).addWall(GameLogic.RIGHT);
+    const game = await insertGame();
+    const mover = await insertPlayer(game._id, {
+      direction: GameLogic.RIGHT,
+      position: { x: 1, y: 1 },
+      optionCards: { ramming_gear: true },
+    });
+    const blocked = await insertPlayer(game._id, {
+      direction: GameLogic.UP,
+      position: { x: 2, y: 1 },
+      damage: 9,
+      lives: 3,
+    });
+    await insertCards(blocked._id, game._id);
+    await insertDeck(game._id, { cards: [1, 2, 3] });
+
+    const cardPromise = GameLogic.playCard(mover, CARD.STEP_FORWARD);
+    await vi.advanceTimersByTimeAsync(2000); // clears the 1s removePlayerWithDelay pause
+    await cardPromise;
+
+    const doc = await Players.findOneAsync(blocked._id);
+    expect(doc.needsRespawn).toBe(true);
+    expect(doc.lives).toBe(2);
+    expect(doc.damage).toBe(2);
+    vi.useRealTimers();
+  });
 });
 
 // removePlayerWithDelay parks a destroyed robot one row under the board (y = board.height)

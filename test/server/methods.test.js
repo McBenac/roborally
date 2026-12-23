@@ -2656,6 +2656,23 @@ describe('join requests', () => {
         expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
       });
 
+      // The seat is claimed, so it counts as owing cards, and then the hand fails to come.
+      // Kept, it would sit out the round with nothing to program while the others wait on
+      // it; the chat line says the deal seats it, so that is where it goes.
+      it('takes the seat back when the hand fails after the claim, and leaves it to the deal', async () => {
+        const game = await programming();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(CardLogic, 'dealCardsAsync').mockRejectedValueOnce(new Error('boom'));
+
+        await answer(game._id, 'gus', true);
+
+        expect(await seatOf(game._id)).toBeUndefined();
+        expect(await Cards.find({ gameId: game._id, userId: 'gus' }).countAsync()).toBe(0);
+        expect((await Decks.findOneAsync({ gameId: game._id })).cards).toHaveLength(84);
+        expect((await requestOf(game._id, 'gus')).status).toBe(APPROVED);
+        expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
+      });
+
       it('never seats the same robot twice for two approvals at the same instant', async () => {
         const game = await programming();
         // The other tab's guest took robot 1 between this seat's read and its claim.

@@ -371,7 +371,14 @@ async function seatInProgramAsync(gameId: string, request: JoinRequestDoc) {
   // above, and only a leave, the owner or the abandoned-game job removes a seat while the
   // players program; none of them can have found this one yet.
   const player = (await Players.findOneAsync(playerId))!;
-  await CardLogic.dealCardsAsync(claimed, player);
+  try {
+    await CardLogic.dealCardsAsync(claimed, player);
+  } catch (err) {
+    // A claimed seat with no hand owes cards it cannot program, and the others would wait
+    // on it. It goes, and the request, still approved, waits for the deal as the caller says.
+    await unseatAsync(gameId, playerId);
+    throw err;
+  }
   await dropRequestAsync(request);
   // A submit that read the game before the claim could not arm the last-player clock after
   // it, so the count is made again: the new robot can be the only one owing by now.

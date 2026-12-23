@@ -15,7 +15,7 @@ import { robotShapeFor } from '../../../both/robotShapes.ts';
 import { Games } from '../../../collections/games.ts';
 import type { Game } from '../../../collections/games.ts';
 import { Players } from '../../../collections/players.ts';
-import type { Player, PlayerDoc } from '../../../collections/players.ts';
+import type { Player, PlayerDoc, Shot } from '../../../collections/players.ts';
 import { modalAlert } from '../../helper/modalDialogs.ts';
 import { markerSrc, robotSrc } from '../../lib/robotPictures.ts';
 import { useRouteParam } from '../useRouteParam.ts';
@@ -194,7 +194,7 @@ function shiftOf(transform: string): Point {
   return { x, y };
 }
 
-/** What a beam is drawn from. `direction` and `shotDistance` are set on every robot in play. */
+/** What a beam is drawn from: the robot's square, and one of the shots it fired. */
 export interface Shooter {
   position: PlayerDoc['position'];
   direction: number;
@@ -289,7 +289,7 @@ interface LaserProps {
 }
 
 /**
- * One robot's beam for the checkpoints phase: extends as it mounts, retracts a seventh of
+ * One beam for the checkpoints phase: extends as it mounts, retracts a seventh of
  * the way in, and fires again only if what it is drawn from changes. Mounting is what
  * starts the volley, so a player document changing for another reason during the phase
  * does not restart it.
@@ -319,15 +319,15 @@ function Laser({ index, x, y, direction, shotDistance, tileSize }: LaserProps) {
 }
 
 /**
- * Whether a robot's beam is drawn. `shotDistance` is what the server writes as each robot
+ * Whether a robot's beams are drawn. `shots` is what the server writes as each robot
  * fires, and it flips the play phase to CHECKPOINTS before it starts firing — so on the
- * first turn a robot reaches this phase with no distance at all, and on later turns with
- * the previous round's. A robot without one has not fired yet and draws nothing; the
+ * first turn a robot reaches this phase with no shots at all, and on later turns with the
+ * previous round's. A robot without them has not fired yet and draws nothing; the
  * template drew it anyway and its animation threw on a NaN duration, which Tracker
  * swallowed and React would not.
  */
-function firesThisRound(player: Player): player is Player & { shotDistance: number } {
-  return !player.isPoweredDown() && !player.needsRespawn && typeof player.shotDistance === 'number';
+function firesThisRound(player: Player): player is Player & { shots: Shot[] } {
+  return !player.isPoweredDown() && !player.needsRespawn && Array.isArray(player.shots);
 }
 
 /** A tile on offer while the player's robot re-enters the race. */
@@ -496,9 +496,12 @@ export function Board() {
 
   // A game ends inside the checkpoints phase and the game-over write leaves `playPhase`
   // there, so without the `gameEnded` check a finished game fired on every page load.
-  const shooters =
+  // One beam per shot: a robot with a rear-firing laser fires two, each drawn on its own.
+  const beams =
     !gameEnded && game.playPhase === GameState.PLAY_PHASE.CHECKPOINTS
-      ? players.filter(firesThisRound)
+      ? players
+          .filter(firesThisRound)
+          .flatMap((player) => player.shots.map((shot, i) => ({ player, shot, key: i })))
       : [];
 
   // The pickers show for the player whose robot is re-entering, and only in the two
@@ -628,15 +631,14 @@ export function Board() {
             />
           </div>
         ))}
-        {shooters.map((player, i) => (
+        {beams.map(({ player, shot, key }, i) => (
           <Laser
-            key={player._id}
+            key={`${player._id}-${key}`}
             index={i}
             x={player.position.x}
             y={player.position.y}
-            // Set when the game starts, before a robot can be on the board.
-            direction={player.direction!}
-            shotDistance={player.shotDistance}
+            direction={shot.direction}
+            shotDistance={shot.distance}
             tileSize={tileSize}
           />
         ))}

@@ -10,7 +10,7 @@ import { shuffle } from '../both/shuffle.ts';
 import { BoardBox } from '../both/board_box.ts';
 import { Decks } from '../collections/deck.ts';
 import { Games, type GameDoc, type SegmentSnapshot } from '../collections/games.ts';
-import { Players } from '../collections/players.ts';
+import { Players, type PlayerDoc } from '../collections/players.ts';
 import { endGameOnGoneBoardAsync } from './resume.ts';
 
 // The order matters where one repair reads what an earlier one wrote; each such edge is
@@ -41,6 +41,7 @@ export async function backfillAsync() {
   ]);
   await seedNullKeys(Players, 'player', ['ablativeCoat']);
   await seedSnapshotNullKeys();
+  await dropShotDistanceAsync();
 
   await dropUnknownOptionCardsAsync();
   // After the drop, so every name a hand still holds has an id to look up.
@@ -260,6 +261,38 @@ async function seedSnapshotNullKeys() {
     repaired++;
   }
   if (repaired > 0) console.log(`Backfilled ablativeCoat in ${repaired} segment snapshot(s)`);
+}
+
+// A robot's beam was one number, `shotDistance`, until a rear-firing laser needed a second
+// one; the beams are the list `shots` now. The schema no longer names the old key, so a
+// whole-document write on a player still carrying it is refused, and so is the restore of
+// a snapshot holding such a copy. Both lose the key; the next laser phase writes `shots`.
+async function dropShotDistanceAsync() {
+  const dropped = await Players.updateAsync(
+    // Neither half can be checked against the document: the key is not in the schema.
+    { shotDistance: { $exists: true } } as Mongo.Selector<PlayerDoc>,
+    { $unset: { shotDistance: '' } } as Mongo.Modifier<PlayerDoc>,
+    { multi: true }
+  );
+  if (dropped > 0) console.log(`Dropped shotDistance from ${dropped} player(s)`);
+
+  const games = await Games.find(
+    { segmentSnapshot: { $exists: true } },
+    { fields: { segmentSnapshot: 1 } }
+  ).fetchAsync();
+  let repaired = 0;
+  for (const game of games) {
+    // Asserted, not derived, for the reason `seedSnapshotNullKeys` gives.
+    const snapshot = game.segmentSnapshot as SegmentSnapshot | undefined;
+    const players = (snapshot?.players ?? []) as (PlayerDoc & { shotDistance?: number })[];
+    if (!players.some((doc) => 'shotDistance' in doc)) continue;
+    for (const doc of players) delete doc.shotDistance;
+    await Games.updateAsync(game._id, {
+      $set: { segmentSnapshot: { ...snapshot, players } },
+    });
+    repaired++;
+  }
+  if (repaired > 0) console.log(`Dropped shotDistance from ${repaired} segment snapshot(s)`);
 }
 
 // Option names outlive the deck they came from: one taken out of `_option_deck` stays in

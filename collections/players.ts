@@ -360,11 +360,14 @@ const schema = {
   start: Optional({ x: Number, y: Number, direction: Optional(Number) }),
   submitted: Optional(Boolean),
   playedCardsCnt: Optional(Number),
-  // How far this player's laser reached, for drawing the beam.
-  shotDistance: Optional(Number),
+  // The beams this robot fired in the last laser phase, for drawing them: one per laser
+  // (forward, and backward with a rear-firing laser), each with its direction and how many
+  // squares it reached.
+  shots: Optional([{ direction: Number, distance: Number }]),
 };
 
 export type PlayerDoc = Doc<typeof schema>;
+export type Shot = NonNullable<PlayerDoc['shots']>[number];
 
 // The fields of a new seat, for `joinGameAsync` in the lobby and a seat taken after the start
 // alike, so the two cannot drift.

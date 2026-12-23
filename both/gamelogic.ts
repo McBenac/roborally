@@ -1,7 +1,7 @@
 import { Cards } from '../collections/cards.ts';
 import { Decks } from '../collections/deck.ts';
 import { Games } from '../collections/games.ts';
-import { Players, type Player } from '../collections/players.ts';
+import { Players, type Player, type Shot } from '../collections/players.ts';
 import type { Board } from './board.ts';
 import { CardLogic } from './cardlogic.ts';
 import { Tile } from './tile.ts';
@@ -207,19 +207,22 @@ async function executeLasers(players: Player[]) {
     if (player.isPoweredDown() || player.needsRespawn) continue;
     // Set when the game starts, before a robot can be on the board.
     const facing = player.direction!;
-    const highPower = player.hasOptionCard('high-power_laser');
+    // Double-Barreled and High-Power modify the main laser only. The rear laser is a
+    // second weapon: one point, stopped by the first wall or robot.
+    const main = traceRobotLaser(board, players, player, facing, {
+      highPower: player.hasOptionCard('high-power_laser'),
+    });
     const points = player.hasOptionCard('double-barreled_laser') ? 2 : 1;
-    const main = traceRobotLaser(board, players, player, facing, { highPower });
     for (const victim of main.victims) hit(victim, points, player);
-    let shotDistance = main.distance;
+    const shots: Shot[] = [{ direction: facing, distance: main.distance }];
     if (player.hasOptionCard('rear-firing_laser')) {
-      const rear = traceRobotLaser(board, players, player, (facing + 2) % 4, { highPower });
-      for (const victim of rear.victims) hit(victim, points, player);
-      shotDistance = rear.distance;
+      const rear = traceRobotLaser(board, players, player, (facing + 2) % 4, { highPower: false });
+      for (const victim of rear.victims) hit(victim, 1, player);
+      shots.push({ direction: (facing + 2) % 4, distance: rear.distance });
     }
     // On the instance too: a robot that is also hit is saved whole further down.
-    player.shotDistance = shotDistance;
-    await Players.updateAsync(player._id, { $set: { shotDistance } });
+    player.shots = shots;
+    await Players.updateAsync(player._id, { $set: { shots } });
     if (
       player.hasOptionCard('mini_howitzer') ||
       player.hasOptionCard('fire_control') ||

@@ -862,10 +862,89 @@ describe('executeLasers: one simultaneous volley', () => {
     const b = await Players.findOneAsync(ids.B);
     const c = await Players.findOneAsync(ids.C);
     expect(a.damage).toBe(1);
+    // A is hit and saved whole after it fired: its beam survives the save.
+    expect(a.shots).toEqual([{ direction: GameLogic.RIGHT, distance: 2 }]);
     expect(b.needsRespawn).toBe(true);
     expect(b.lives).toBe(2);
     expect(b.damage).toBe(2);
     expect(c.damage).toBe(0);
+  });
+
+  it('a rear-firing laser fires a second beam, and each beam is published', async () => {
+    stubBoard();
+    const game = await insertGame();
+    const shooter = await insertPlayer(game._id, {
+      position: { x: 3, y: 0 },
+      direction: GameLogic.RIGHT,
+      optionCards: { 'rear-firing_laser': true },
+    });
+    const front = await insertPlayer(game._id, {
+      position: { x: 4, y: 0 },
+      direction: GameLogic.UP,
+    });
+    const behind = await insertPlayer(game._id, {
+      position: { x: 0, y: 0 },
+      direction: GameLogic.UP,
+    });
+
+    await fire(game._id);
+
+    expect((await Players.findOneAsync(shooter._id)).shots).toEqual([
+      { direction: GameLogic.RIGHT, distance: 1 },
+      { direction: GameLogic.LEFT, distance: 3 },
+    ]);
+    expect((await Players.findOneAsync(front._id)).damage).toBe(1);
+    expect((await Players.findOneAsync(behind._id)).damage).toBe(1);
+  });
+
+  // Double-Barreled and High-Power modify the main laser; the rear laser is a second weapon
+  // with one shot that stops at the first wall or robot.
+  it('a double-barreled laser fires two shots forward and the rear laser one', async () => {
+    stubBoard();
+    const game = await insertGame();
+    await insertPlayer(game._id, {
+      position: { x: 2, y: 0 },
+      direction: GameLogic.RIGHT,
+      optionCards: { 'rear-firing_laser': true, 'double-barreled_laser': true },
+    });
+    const front = await insertPlayer(game._id, {
+      position: { x: 4, y: 0 },
+      direction: GameLogic.UP,
+    });
+    const behind = await insertPlayer(game._id, {
+      position: { x: 0, y: 0 },
+      direction: GameLogic.UP,
+    });
+
+    await fire(game._id);
+
+    expect((await Players.findOneAsync(front._id)).damage).toBe(2);
+    expect((await Players.findOneAsync(behind._id)).damage).toBe(1);
+  });
+
+  it('a high-power laser shoots through a wall forward, but the rear laser stops at one', async () => {
+    const board = stubBoard();
+    board.getTile(3, 0).addWall(GameLogic.RIGHT);
+    board.getTile(1, 0).addWall(GameLogic.RIGHT);
+    const game = await insertGame();
+    await insertPlayer(game._id, {
+      position: { x: 2, y: 0 },
+      direction: GameLogic.RIGHT,
+      optionCards: { 'rear-firing_laser': true, 'high-power_laser': true },
+    });
+    const front = await insertPlayer(game._id, {
+      position: { x: 4, y: 0 },
+      direction: GameLogic.UP,
+    });
+    const behind = await insertPlayer(game._id, {
+      position: { x: 0, y: 0 },
+      direction: GameLogic.UP,
+    });
+
+    await fire(game._id);
+
+    expect((await Players.findOneAsync(front._id)).damage).toBe(1);
+    expect((await Players.findOneAsync(behind._id)).damage).toBe(0);
   });
 
   it('reports the damage a double-barreled laser actually leaves', async () => {

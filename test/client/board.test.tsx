@@ -496,7 +496,7 @@ describe('lasers', () => {
   it('draws no beams outside the checkpoints phase', async () => {
     await openBoard({
       game: { playPhase: GameState.PLAY_PHASE.LASERS },
-      player: { shotDistance: 3 },
+      player: { shots: [{ direction: GameLogic.UP, distance: 3 }] },
     });
 
     renderAt(<Board />);
@@ -505,11 +505,15 @@ describe('lasers', () => {
     expect(animate).not.toHaveBeenCalled();
   });
 
-  it('fires one beam per robot during the checkpoints phase, then retracts it', async () => {
+  it('fires one beam per shot during the checkpoints phase, then retracts it', async () => {
     vi.useFakeTimers();
     const { game } = await openBoard({
       game: checkpoints,
-      player: { direction: GameLogic.UP, position: { x: 1, y: 1 }, shotDistance: 3 },
+      player: {
+        direction: GameLogic.UP,
+        position: { x: 1, y: 1 },
+        shots: [{ direction: GameLogic.UP, distance: 3 }],
+      },
     });
     await insertPlayer(game._id, {
       userId: 'them',
@@ -517,7 +521,7 @@ describe('lasers', () => {
       direction: GameLogic.RIGHT,
       position: { x: 4, y: 4 },
       start: { x: 4, y: 4 },
-      shotDistance: 1,
+      shots: [{ direction: GameLogic.RIGHT, distance: 1 }],
     });
 
     renderAt(<Board />);
@@ -543,12 +547,49 @@ describe('lasers', () => {
     });
   });
 
+  // A rear-firing laser is a second shot from the same robot: each is drawn on its own,
+  // in its own direction and to its own length.
+  it('draws a beam for every shot a robot fired, each its own way', async () => {
+    await openBoard({
+      game: checkpoints,
+      player: {
+        direction: GameLogic.RIGHT,
+        position: { x: 3, y: 0 },
+        shots: [
+          { direction: GameLogic.RIGHT, distance: 1 },
+          { direction: GameLogic.LEFT, distance: 3 },
+        ],
+      },
+    });
+
+    renderAt(<Board />);
+
+    const beams = document.querySelectorAll<HTMLElement>('.laser');
+    expect(beams).toHaveLength(2);
+    // Forward: horizontal, one tile long. Backward: horizontal, three tiles, drawn by
+    // moving its left edge.
+    expect(animate).toHaveBeenCalledWith(
+      beams[0],
+      [{}, expect.objectContaining({ width: '50px' })],
+      expect.anything()
+    );
+    expect(animate).toHaveBeenCalledWith(
+      beams[1],
+      [{}, expect.objectContaining({ width: '150px', left: expect.any(String) })],
+      expect.anything()
+    );
+  });
+
   // The game ends inside the checkpoints phase and the game-over write leaves `playPhase`
   // there, so a finished game used to fire on every page load.
   it('draws no beams once the game is over', async () => {
     await openBoard({
       game: { ...checkpoints, gamePhase: GameState.PHASE.ENDED, winner: 'them' },
-      player: { direction: GameLogic.UP, position: { x: 1, y: 1 }, shotDistance: 3 },
+      player: {
+        direction: GameLogic.UP,
+        position: { x: 1, y: 1 },
+        shots: [{ direction: GameLogic.UP, distance: 3 }],
+      },
     });
 
     renderAt(<Board />);
@@ -560,13 +601,13 @@ describe('lasers', () => {
   it('skips powered-down and destroyed robots', async () => {
     const { game } = await openBoard({
       game: checkpoints,
-      player: { powerState: GameLogic.OFF, shotDistance: 2 },
+      player: { powerState: GameLogic.OFF, shots: [{ direction: GameLogic.UP, distance: 2 }] },
     });
     await insertPlayer(game._id, {
       userId: 'x',
       robotId: '1',
       needsRespawn: true,
-      shotDistance: 2,
+      shots: [{ direction: GameLogic.UP, distance: 2 }],
       start: { x: 0, y: 0 },
     });
 
@@ -575,18 +616,20 @@ describe('lasers', () => {
     expect(document.querySelector('.laser')).toBeNull();
   });
 
-  // The server flips the phase to CHECKPOINTS and then writes each robot's distance as it
-  // fires, so the phase's first render can carry no distance at all.
-  it('draws nothing for a robot whose shot distance has not been written yet', async () => {
+  // The server flips the phase to CHECKPOINTS and then writes each robot's shots as it
+  // fires, so the phase's first render can carry none at all.
+  it('draws nothing for a robot whose shots have not been written yet', async () => {
     const { player } = await openBoard({
       game: checkpoints,
-      player: { direction: GameLogic.UP, position: { x: 1, y: 1 }, shotDistance: undefined },
+      player: { direction: GameLogic.UP, position: { x: 1, y: 1 }, shots: undefined },
     });
     const { rerender } = renderAt(<Board />);
     expect(document.querySelector('.laser')).toBeNull();
     expect(animate).not.toHaveBeenCalled();
 
-    await Players.updateAsync(player._id, { $set: { shotDistance: 2 } });
+    await Players.updateAsync(player._id, {
+      $set: { shots: [{ direction: GameLogic.UP, distance: 2 }] },
+    });
     rerender(<Board />);
 
     expect(document.querySelectorAll('.laser')).toHaveLength(1);
@@ -596,7 +639,11 @@ describe('lasers', () => {
   it('fires once per volley, not once per render', async () => {
     const { player } = await openBoard({
       game: checkpoints,
-      player: { direction: GameLogic.UP, position: { x: 1, y: 1 }, shotDistance: 3 },
+      player: {
+        direction: GameLogic.UP,
+        position: { x: 1, y: 1 },
+        shots: [{ direction: GameLogic.UP, distance: 3 }],
+      },
     });
     const { rerender } = renderAt(<Board />);
     expect(animate).toHaveBeenCalledTimes(1);

@@ -52,7 +52,6 @@ export async function insertPlayer(gameId, overrides = {}) {
     optionCards: {},
     optionalInstantPowerDown: false,
     visited_checkpoints: 0,
-    shotDistance: 0,
     ...overrides,
   });
   return Players.findOneAsync(id);

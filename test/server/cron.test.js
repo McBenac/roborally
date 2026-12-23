@@ -399,6 +399,43 @@ describe('startup backfill', () => {
     expect(snapshot.segment).toBe('play'); // the rest of the snapshot survives the rewrite
   });
 
+  // A player's beams used to be one number, `shotDistance`; they are a list of shots now,
+  // and a whole-document write refuses a key the schema does not name. A frozen copy in a
+  // snapshot is written back whole by a restore, so it loses the key too.
+  it('drops the old shotDistance from players and from the copies in a snapshot', async () => {
+    const game = await Games.insertAsync({ name: 'old', started: true });
+    const shooter = await Players.insertAsync({ gameId: game, name: 'ann', shotDistance: 3 });
+    const fresh = await Players.insertAsync({ gameId: game, name: 'bob' });
+    const midSegment = await Games.insertAsync({
+      name: 'mid-segment',
+      started: true,
+      segmentSnapshot: {
+        segment: 'play',
+        players: [
+          { _id: shooter, name: 'ann', shotDistance: 3 },
+          { _id: fresh, name: 'bob' },
+        ],
+        cards: [],
+        deck: null,
+      },
+    });
+    const log = vi.spyOn(console, 'log');
+
+    await runStartup();
+
+    expect(await Players.findOneAsync(shooter)).not.toHaveProperty('shotDistance');
+    expect((await Players.findOneAsync(fresh)).name).toBe('bob');
+    const snapshot = (await Games.findOneAsync(midSegment)).segmentSnapshot;
+    expect(snapshot.players).toEqual([
+      expect.not.objectContaining({ shotDistance: expect.anything() }),
+      { _id: fresh, name: 'bob', ablativeCoat: null },
+    ]);
+    expect(snapshot.players[0].name).toBe('ann');
+    const lines = log.mock.calls.map((call) => call.join(' '));
+    expect(lines).toContain('Dropped shotDistance from 1 player(s)');
+    expect(lines).toContain('Dropped shotDistance from 1 segment snapshot(s)');
+  });
+
   // A turn that died with the previous process is picked up as the new one boots, not a
   // cron tick later. Same threshold as the job, so a game a still-running instance is
   // driving (rolling deploy) is left alone.

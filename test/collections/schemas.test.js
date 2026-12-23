@@ -105,7 +105,7 @@ const EXPECTED = {
     ],
     // Added once the game starts, or later still. A player who joins a game that never
     // starts never grows any of them.
-    optional: ['direction', 'robotId', 'start', 'submitted', 'playedCardsCnt', 'shotDistance'],
+    optional: ['direction', 'robotId', 'start', 'submitted', 'playedCardsCnt', 'shots'],
   },
   Highscores: {
     // Rebuilt wholesale each time, so a row is complete but for a date none of its games kept.

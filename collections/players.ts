@@ -14,6 +14,19 @@ import { Games, type Game } from './games.ts';
 // The damage an ablative coat absorbs before it is spent.
 const ABLATIVE_COAT_POINTS = 3;
 
+// The damage that destroys a robot, as the death check in both/gamelogic.ts counts it.
+const LETHAL_DAMAGE = 10;
+
+// Registers locked at this much damage: one for each point past the hand it still gets,
+// from the last register back, and never more than the five there are. Unbounded, ten
+// damage made a sixth, at index -1.
+function lockedCntFor(damage: number) {
+  return Math.min(
+    GameLogic.CARD_SLOTS,
+    Math.max(0, GameLogic.CARD_SLOTS + damage - CardLogic._MAX_NUMBER_OF_CARDS)
+  );
+}
+
 // The document's fields and the transform's methods, merged: the interface carries the
 // fields so `this` is typed inside the class, and `Object.create(Player.prototype)` below
 // is what joins the two at runtime — the same prototype-not-constructor shape as before.
@@ -179,7 +192,7 @@ export class Player {
   }
 
   lockedCnt() {
-    return Math.max(0, GameLogic.CARD_SLOTS + this.damage - CardLogic._MAX_NUMBER_OF_CARDS);
+    return lockedCntFor(this.damage);
   }
   notLockedCnt() {
     return GameLogic.CARD_SLOTS - this.lockedCnt();
@@ -211,13 +224,13 @@ export class Player {
     console.debug('addDamageAsync');
     const unsoaked = await this.soakDamageAsync(inc);
     if (unsoaked > 0) {
-      const oldLockedCnt = Math.max(
-        0,
-        GameLogic.CARD_SLOTS + this.damage - CardLogic._MAX_NUMBER_OF_CARDS
-      );
+      const oldLockedCnt = this.lockedCnt();
       this.damage += unsoaked;
       const newLockedCnt = this.lockedCnt();
-      if (this.isPoweredDown() && newLockedCnt > oldLockedCnt) {
+      // A hit that destroys the robot locks nothing: the death check after it hands every
+      // register back, and a card drawn into a register here would only go back with them.
+      const destroyed = this.damage >= LETHAL_DAMAGE;
+      if (this.isPoweredDown() && !destroyed && newLockedCnt > oldLockedCnt) {
         // powered down robot has no cards, so draw from the deck for slots that
         // are NEWLY locked by this damage. Already-locked slots keep their card.
         const game = await this.gameAsync();

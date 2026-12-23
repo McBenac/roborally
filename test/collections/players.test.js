@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetFakeCollections } from '../setup.js';
 import { GameLogic } from '../../both/gamelogic.ts';
 import { Decks } from '../../collections/deck.ts';
+import { Cards } from '../../collections/cards.ts';
 import { Players } from '../../collections/players.ts';
 import { insertGame, insertPlayer, insertCards, insertDeck } from '../helpers/fixtures.js';
 
@@ -61,6 +62,33 @@ describe('addDamageAsync', () => {
     await insertDeck(game._id, { cards: [] });
 
     await expect(player.addDamageAsync(1)).rejects.toThrow(`Deck exhausted for game ${game._id}`);
+  });
+
+  // The tenth point destroys the robot, and the death check after the hit hands every
+  // register back. A slot locked by that point would be a sixth, at index -1, outside the
+  // five that go back, and its card would leave the game.
+  it('locks no register on the hit that takes a powered-down robot to ten damage', async () => {
+    const game = await insertGame();
+    const locked = [1, 2, 3, 4, 5];
+    const player = await insertPlayer(game._id, {
+      powerState: GameLogic.OFF,
+      damage: 9,
+      cards: [...locked],
+    });
+    await insertCards(player._id, game._id, { chosenCards: [...locked] });
+    await insertDeck(game._id, { cards: [101, 102, 103] });
+
+    await player.addDamageAsync(1);
+
+    expect(player.damage).toBe(10);
+    expect(player.lockedCnt()).toBe(GameLogic.CARD_SLOTS);
+    expect(player.notLockedCnt()).toBe(0);
+    expect((await Decks.findOneAsync({ gameId: game._id })).cards).toEqual([101, 102, 103]);
+    const cardsDoc = await Cards.findOneAsync({ playerId: player._id });
+    expect(Object.keys(cardsDoc.chosenCards)).toEqual(['0', '1', '2', '3', '4']);
+    expect(cardsDoc.chosenCards).toEqual(locked);
+    expect(Object.keys(player.cards)).toEqual(['0', '1', '2', '3', '4']);
+    expect((await Players.findOneAsync(player._id)).cards).toEqual(locked);
   });
 });
 

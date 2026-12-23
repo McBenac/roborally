@@ -1,8 +1,9 @@
+import type { Mongo } from 'meteor/mongo';
 import { isAdminUser } from '../both/permissions.ts';
 import { checkArgs, gameIdOnly } from '../both/schemas/methods.ts';
 import { Cards } from '../collections/cards.ts';
 import { Chat } from '../collections/chat.ts';
-import { Games } from '../collections/games.ts';
+import { Games, type GameDoc } from '../collections/games.ts';
 import { Highscores } from '../collections/highscores.ts';
 import { JOIN_REQUEST_STATUS, JoinRequests } from '../collections/joinRequests.ts';
 import { Players } from '../collections/players.ts';
@@ -15,13 +16,34 @@ import { nudgeGameAsync } from './resume.ts';
 // Whole game documents go out to every client here, so the per-turn snapshot — a copy of
 // the players, cards and deck as they were when the current segment started — is projected
 // away. It is several kilobytes, it is server-only bookkeeping, and no template reads it.
-Meteor.publish('games', function () {
+//
+// Every game still open or running, and the last ten to finish: what the lobby lists. One
+// cursor rather than one per kind, because a game that ends moves from one kind to the
+// other, and between two cursors it would leave the client for a moment — long enough for
+// the board page watching it to lose its game.
+Meteor.publish('games', async function () {
   if (!this.userId) return this.ready();
-  return Games.find({}, { limit: 10, sort: { submitted: -1 }, fields: { segmentSnapshot: 0 } });
+  return Games.find(await listedGamesSelectorAsync(), { fields: { segmentSnapshot: 0 } });
 });
 
-// One game by id, for a page whose game is older than the ten above. The same projection,
-// so the two feeds are one document to the client, whichever sends it.
+const FINISHED_GAMES_LISTED = 10;
+
+// Open and running games are few, so all of them go; finished ones pile up, so only the
+// last to finish. The line is drawn once, at subscribe, at the tenth finish back: a game
+// that ends later finishes after it and stays in the feed instead of dropping out, and the
+// lobby keeps its list to ten (GameList.tsx).
+async function listedGamesSelectorAsync(): Promise<Mongo.Selector<GameDoc>> {
+  const tenth = await Games.findOneAsync(
+    { winner: { $exists: true } },
+    { sort: { stopped: -1 }, skip: FINISHED_GAMES_LISTED - 1, fields: { stopped: 1 } }
+  );
+  if (!tenth) return {};
+  return { $or: [{ winner: { $exists: false } }, { stopped: { $gte: tenth.stopped ?? 0 } }] };
+}
+
+// One game by id, for a page whose game is not in the feed above: one that finished before
+// the last ten did. The same projection, so the two feeds are one document to the client,
+// whichever sends it.
 Meteor.publish('game', function (gameId: string) {
   checkArgs({ gameId }, gameIdOnly);
   if (!this.userId) return this.ready();
@@ -139,7 +161,7 @@ const ADMIN_GAME_FIELDS = {
 const ADMIN_PLAYER_FIELDS = { gameId: 1, userId: 1, name: 1 };
 
 // Into the client-only `adminGames` and `adminPlayers`, for the reason `adminUsers` has its
-// own: the `games` publication sends the ten newest into `games`, and a second cursor there
+// own: the `games` publication sends the lobby's games into `games`, and a second cursor there
 // would merge into the lobby's list. Production Mongo has no oplog, so both cursors poll
 // while an admin has the screen open; 16 games and 80 player rows when measured (2026-11-09).
 Meteor.publish('adminGames', async function () {

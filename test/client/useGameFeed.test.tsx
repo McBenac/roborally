@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// The feed a game page stands on: the ten newest games as every page gets them, and one
-// more feed, by id, only for a game those ten did not bring. Out here every game is in the
-// one fake collection, so "in the ten" is "in the collection", and what is pinned is the
-// answer and which feeds were asked for. That an older game really arrives is the browser's.
+// The feed a game page stands on: the lobby's games as every page gets them, and one more
+// feed, by id, only for a game that feed did not bring. Out here every game is in the one
+// fake collection, so "in the feed" is "in the collection", and what is pinned is the answer
+// and which feeds were asked for. That an older game really arrives is the browser's.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -30,7 +30,7 @@ const feed = () => screen.getByRole('status').textContent;
 const askedFor = (name: string) => subscriptions_().filter(([asked]) => asked === name);
 
 describe('useGameFeed', () => {
-  it('finds a game the ten newest brought, and asks for nothing more', async () => {
+  it('finds a game the lobby feed brought, and asks for nothing more', async () => {
     const game = (await insertGame())!;
 
     render(<Probe gameId={game._id} />);
@@ -40,7 +40,7 @@ describe('useGameFeed', () => {
     expect(askedFor('game')).toEqual([]);
   });
 
-  it('waits for the ten newest before it asks for the game by id', () => {
+  it('waits for the lobby feed before it asks for the game by id', () => {
     setSubscriptionsLoading(true);
 
     render(<Probe gameId="not-here-yet" />);
@@ -95,7 +95,7 @@ describe('useGameFeed', () => {
     rerender(<Probe gameId={game._id} />);
 
     expect(feed()).toBe('gone');
-    // Asked by id first: a game that only left the ten newest is still a game.
+    // Asked by id first: a game that only left the lobby feed is still a game.
     expect(askedFor('game')).toContainEqual(['game', game._id]);
   });
 

@@ -265,7 +265,7 @@ describe('the pages', () => {
     expect(notFound()).toBeNull();
   });
 
-  // A typed or stale address: no game by that id in the ten newest, and none by the id.
+  // A typed or stale address: no game by that id in the lobby feed, and none by the id.
   it.each(['/games/no-such-game', '/select/no-such-game', '/board/no-such-game'])(
     '%s is the not-found page, at its own address',
     (path) => {

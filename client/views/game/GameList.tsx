@@ -1,5 +1,5 @@
 // The lobby index: every game the `games` publication sends, split into open, active and
-// finished. Replaces the `gameList` template.
+// the last ten finished. Replaces the `gameList` template.
 import type { ReactNode } from 'react';
 import type { Mongo } from 'meteor/mongo';
 import { Link } from 'react-router';
@@ -55,8 +55,9 @@ export function GameList() {
   const isLoading = useSubscribe('games');
   const openGames = useFind(() => Games.find(OPEN, { sort: { submitted: -1 } }));
   const activeGames = useFind(() => Games.find(ACTIVE, { sort: { submitted: -1 } }));
+  // The feed adds every game that ends while the list is open, so the list keeps to ten.
   const endedGames = useFind(() =>
-    Games.find({ winner: { $exists: true } }, { sort: { stopped: -1 } })
+    Games.find({ winner: { $exists: true } }, { sort: { stopped: -1 }, limit: 10 })
   );
 
   // Held back until the subscription lands, so an empty list is an answer rather than a

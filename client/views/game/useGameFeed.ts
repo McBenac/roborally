@@ -1,5 +1,6 @@
-// Whether a page's game is here. The `games` feed sends the ten newest games; one older than
-// those is asked for by id, through `game`, and only once the ten came in without it.
+// Whether a page's game is here. The `games` feed sends every open and running game and the
+// last ten to finish; one that finished before those is asked for by id, through `game`, and
+// only once the feed came in without it.
 import { useState } from 'react';
 import { useSubscribe, useTracker } from 'meteor/react-meteor-data';
 import { Games } from '../../../collections/games.ts';

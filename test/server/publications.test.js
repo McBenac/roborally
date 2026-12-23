@@ -61,26 +61,57 @@ describe('games', () => {
     expect(ready).toHaveBeenCalled();
   });
 
-  it('publishes only the ten most recently submitted games, newest first', async () => {
-    for (let i = 0; i < 12; i++) {
-      await Games.insertAsync({ name: `game ${i}`, submitted: 1000 + i });
+  // A game still waiting or running is the one somebody is about to open from the list, so
+  // none of them is ever left out, however many newer games there are.
+  it('publishes every open and running game, however many newer games there are', async () => {
+    await Games.insertAsync({ name: 'open', started: false, submitted: 1 });
+    await Games.insertAsync({ name: 'running', started: true, submitted: 2 });
+    for (let i = 0; i < 10; i++) {
+      await Games.insertAsync({
+        name: `done ${i}`,
+        started: true,
+        winner: 'ann',
+        submitted: 100 + i,
+        stopped: 200 + i,
+      });
     }
 
-    const games = (await runPublication('games')).fetch();
+    const names = (await runPublication('games')).fetch().map((g) => g.name);
 
-    expect(games).toHaveLength(10);
-    expect(games.map((g) => g.name)).toEqual([
-      'game 11',
-      'game 10',
-      'game 9',
-      'game 8',
-      'game 7',
-      'game 6',
-      'game 5',
-      'game 4',
-      'game 3',
-      'game 2',
-    ]);
+    expect(names).toEqual(expect.arrayContaining(['open', 'running']));
+    expect(names).toHaveLength(12);
+  });
+
+  // The list shows the ten that ended last, so those are the ten it is sent: when a game was
+  // created says nothing about when it ended.
+  it('publishes the ten most recently finished games, not the ten newest created', async () => {
+    for (let i = 0; i < 12; i++) {
+      await Games.insertAsync({
+        name: `done ${i}`,
+        started: true,
+        winner: 'ann',
+        submitted: 1000 + i,
+        // The first created ended last.
+        stopped: 2000 - i,
+      });
+    }
+
+    const names = (await runPublication('games')).fetch().map((g) => g.name);
+
+    expect(names.sort()).toEqual(
+      [
+        'done 0',
+        'done 1',
+        'done 2',
+        'done 3',
+        'done 4',
+        'done 5',
+        'done 6',
+        'done 7',
+        'done 8',
+        'done 9',
+      ].sort()
+    );
   });
 
   it('publishes every game when there are fewer than ten', async () => {
@@ -106,7 +137,7 @@ describe('games', () => {
   });
 });
 
-// The feed for a page whose game is older than the ten above.
+// The feed for a page whose game is not in the one above: it finished before the last ten.
 describe('game', () => {
   beforeEach(() => loginAs('viewer'));
 
@@ -121,9 +152,17 @@ describe('game', () => {
   it('publishes the one game asked for, however old, and no other', async () => {
     const ids = [];
     for (let i = 0; i < 12; i++) {
-      ids.push(await Games.insertAsync({ name: `game ${i}`, submitted: 1000 + i }));
+      ids.push(
+        await Games.insertAsync({
+          name: `game ${i}`,
+          started: true,
+          winner: 'ann',
+          submitted: 1000 + i,
+          stopped: 2000 + i,
+        })
+      );
     }
-    // The oldest: `games` stopped sending it two games ago.
+    // The first to finish: `games` stopped sending it two finished games ago.
     const newest = (await runPublication('games')).fetch().map((g) => g._id);
     expect(newest).not.toContain(ids[0]);
 

@@ -51,6 +51,37 @@ describe('GameList', () => {
     expect(rows('Finished games')).toEqual(['done']);
   });
 
+  // The feed sends every game still open or running, so one created long ago is still
+  // listed where it belongs, however many have been created since.
+  it('lists an old running game under active games beside newer finished ones', async () => {
+    await insertGame({ name: 'old running', started: true, submitted: 1 });
+    for (let i = 0; i < 10; i++) {
+      await insertGame({
+        name: `done ${i}`,
+        started: true,
+        winner: 'ann',
+        submitted: 100 + i,
+        stopped: 200 + i,
+      });
+    }
+
+    renderAt(<GameList />);
+
+    expect(rows('Active games')).toEqual(['old running']);
+  });
+
+  // The feed's finished games grow by every game that ends while the list is open, so the
+  // list keeps to the ten that ended last.
+  it('lists only the ten most recently finished games', async () => {
+    for (let i = 0; i < 11; i++) {
+      await insertGame({ name: `done ${i}`, started: true, winner: 'ann', stopped: 100 + i });
+    }
+
+    renderAt(<GameList />);
+
+    expect(rows('Finished games')).toEqual(Array.from({ length: 10 }, (_, i) => `done ${10 - i}`));
+  });
+
   it('dates an open game and names the winner of a finished one', async () => {
     const submitted = Date.now() - 5 * 60_000;
     await insertGame({ name: 'open', started: false, submitted });

@@ -3,8 +3,9 @@ services:
     restart: unless-stopped
     image: mongo:7.0
     container_name: mongo
+    # Loopback only: reachable from this machine (mongosh, Compass), not from the network.
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - dev-mongo-data:/data/db
       - dev-mongo-configdb:/data/configdb

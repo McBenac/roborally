@@ -241,6 +241,25 @@ describe('the replay attempt cap', () => {
     expect(await chatOn(game._id)).toEqual([RETRY_LINE, RETRY_LINE, CAPPED_LINE]);
   });
 
+  // A game in a segment with no snapshot of it has nothing to replay from. Counted as a
+  // failed replay, it is parked after the last attempt like any other, and the cron job
+  // for abandoned games can end it; returned as nothing to do, it was swept every minute
+  // for good, with not a word in the chat.
+  it.each([PLAY, DEAL])(
+    'parks a game in %s with no snapshot to replay from, as any failing replay',
+    async (gamePhase) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const game = await insertGame({ gamePhase, lastStepAt: ago(STALL_MS * 2) });
+
+      for (let i = 0; i < MAX_RESUME_ATTEMPTS + 1; i++) await sweepAndWait();
+
+      expect(await attemptsOn(game._id)).toBe(MAX_RESUME_ATTEMPTS);
+      expect(await chatOn(game._id)).toEqual([RETRY_LINE, RETRY_LINE, CAPPED_LINE]);
+      // Nothing was replayed: the game is where it stalled.
+      expect(await Games.findOneAsync(game._id)).toMatchObject({ gamePhase, step: 0 });
+    }
+  );
+
   it('forgets earlier failures once a replay gets through', async () => {
     const game = await failingGame();
     failEveryReplay();

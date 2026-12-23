@@ -1087,11 +1087,11 @@ async function resumeAsync(gameId: string) {
 // What re-entry means for the phase the game is in, as a function to run once the touch
 // has been won — or null when a human is expected to act (PROGRAM with players still
 // programming, RESPAWN with options on the table and time on the clock) or there is
-// nothing to drive.
+// nothing to drive. Throws for a segment with nothing to replay it from.
 async function resumeStepFor(game: Game) {
   switch (game.gamePhase) {
     case GameState.PHASE.PLAY:
-      if (!hasSnapshotFor(game)) return null;
+      assertSnapshotFor(game);
       return async () => {
         // The game document's own play-start state — constants, because the respawn
         // queue is always empty when play begins and the rest is exactly what
@@ -1112,7 +1112,7 @@ async function resumeStepFor(game: Game) {
         await GameState.nextPlayPhaseAsync(game._id);
       };
     case GameState.PHASE.DEAL:
-      if (!hasSnapshotFor(game)) return null;
+      assertSnapshotFor(game);
       return async () => {
         // The deal handler's own writes cover the game document; only the collections
         // go back. Re-entering through the dispatcher runs the DEAL case as usual.
@@ -1155,16 +1155,18 @@ async function resumeStepFor(game: Game) {
 }
 
 // The claim that enters a segment writes `gamePhase` and the snapshot together, so a
-// mismatch cannot come from this code — treat one as a bug and leave the game alone.
-function hasSnapshotFor(game: Game) {
+// mismatch cannot come from this code — treat one as a bug and leave the game alone. Thrown
+// rather than returned as nothing to do: the sweep counts the failure, and after the last
+// attempt parks the game, which the cron job for abandoned games can then end. Untouched, it
+// would be found stalled every minute for good.
+function assertSnapshotFor(game: Game) {
   // The schema says `Any` on that field on purpose, so the shape is asserted here — the
   // second of the two read sites, next to `restoreSnapshotAsync` in collections/games.ts.
   const segment = (game.segmentSnapshot as SegmentSnapshot | undefined)?.segment;
-  if (segment === game.gamePhase) return true;
-  console.error(
+  if (segment === game.gamePhase) return;
+  throw new Error(
     `resumeAsync: game ${game._id} is in ${game.gamePhase} but its snapshot is for ${segment ?? 'nothing'}`
   );
-  return false;
 }
 
 Object.assign(GameState, {

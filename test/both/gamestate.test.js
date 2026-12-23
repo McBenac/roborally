@@ -1247,20 +1247,33 @@ describe('resumeAsync', () => {
     expect(messages.filter((m) => m === RESUME_CHAT)).toHaveLength(1);
   });
 
-  it('refuses to restore from a snapshot for a different segment, and says so', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  // Thrown, so that the sweep counts it as a failed replay and parks the game in the end
+  // (test/server/resume.test.js) instead of finding it stalled every minute for good.
+  it('refuses to restore from a snapshot for a different segment, and fails', async () => {
     const game = await insertGame({
       gamePhase: GameState.PHASE.PLAY,
       segmentSnapshot: { segment: GameState.PHASE.DEAL, players: [], cards: [], deck: null },
     });
     const dispatch = vi.spyOn(GameState, 'nextPlayPhaseAsync').mockResolvedValue();
 
-    await drive(() => GameState.resumeAsync(game._id));
+    await expect(GameState.resumeAsync(game._id)).rejects.toThrow(
+      `game ${game._id} is in play but its snapshot is for deal`
+    );
 
     expect(dispatch).not.toHaveBeenCalled();
     expect((await Games.findOneAsync(game._id)).step).toBe(0); // not even touched
-    expect(errors).toHaveBeenCalledTimes(1);
-    expect(errors.mock.calls[0][0]).toContain(game._id);
+  });
+
+  it('fails for a game in a segment with no snapshot at all', async () => {
+    const game = await insertGame({ gamePhase: GameState.PHASE.DEAL });
+    const dispatch = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+
+    await expect(GameState.resumeAsync(game._id)).rejects.toThrow(
+      `game ${game._id} is in deal but its snapshot is for nothing`
+    );
+
+    expect(dispatch).not.toHaveBeenCalled();
+    expect((await Games.findOneAsync(game._id)).step).toBe(0);
   });
 
   describe('outside the segments', () => {

@@ -170,9 +170,9 @@ export async function nudgeGameAsync(gameId: string, userId: string | null) {
   if ((game.resumeAttempts ?? 0) >= MAX_RESUME_ATTEMPTS) return false;
 
   // No claim at all means a game from before resumable turns, with no snapshot to restore.
-  // The sweep skips these too — `$lt` never matches null — and resumeAsync would do nothing
-  // but log the missing snapshot. `lastStepAt` is read through `getTime` so that a null
-  // does not coerce to 0 and read as "older than boot".
+  // The sweep skips these too — `$lt` never matches null — and resumeAsync would only fail
+  // on the missing snapshot. `lastStepAt` is read through `getTime` so that a null does not
+  // coerce to 0 and read as "older than boot".
   const lastStepAt = game.lastStepAt?.getTime?.();
   if (lastStepAt == null || lastStepAt >= bootedAtMs()) return false;
 

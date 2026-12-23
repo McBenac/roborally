@@ -10,7 +10,7 @@
 // stub: CardLogic/GameLogic/GameState tests drive genuine read-mutate-updateAsync
 // round trips through Games/Players/Cards/Decks, the same way the app does. Only the
 // operators actually used by both/, collections/ and server/ are implemented (equality,
-// an array matched whole, dotted paths, $gt/$gte/$lt/$lte/$ne/$exists/$not/$in, a top-level $or,
+// dotted paths, $gt/$gte/$lt/$lte/$ne/$exists/$not/$in, a top-level $or,
 // $set/$inc/$unset/$push on write, sort/skip/limit
 // and an all-inclusion or all-exclusion `fields` on find) —
 // anything wider throws loudly rather than silently mismatching.

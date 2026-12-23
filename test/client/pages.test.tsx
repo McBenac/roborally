@@ -126,7 +126,7 @@ describe('the pages', () => {
 
   describe('/select/:id', () => {
     it('is board select alone, with no right column', async () => {
-      const game = (await insertGame({ started: false }))!;
+      const game = (await insertGame({ started: false, userId: 'me' }))!;
 
       open(`/select/${game._id}`);
 
@@ -157,7 +157,7 @@ describe('the pages', () => {
     });
 
     it('sends a game removed under the reader home, replacing the entry', async () => {
-      const game = (await insertGame({ started: false }))!;
+      const game = (await insertGame({ started: false, userId: 'me' }))!;
       const router = open(`/select/${game._id}`);
       expect(screen.getByRole('tablist')).toBeVisible();
 
@@ -175,6 +175,19 @@ describe('the pages', () => {
       const router = open(`/select/${game._id}`);
 
       expect(router.state.location.pathname).toBe(`/board/${game._id}`);
+    });
+
+    // Only the owner can choose; the link is the owner's alone, but the address is not.
+    it('sends a player who is not the owner to the lobby, replacing the entry', async () => {
+      const game = (await insertGame({ started: false, userId: 'them', author: 'them' }))!;
+      await insertPlayer(game._id, { userId: 'them', name: 'them' });
+      await insertPlayer(game._id, { userId: 'me', name: 'me' });
+
+      const router = open(`/select/${game._id}`);
+
+      expect(router.state.location.pathname).toBe(`/games/${game._id}`);
+      expect(router.state.historyAction).toBe('REPLACE');
+      expect(screen.queryByRole('heading', { name: 'Select board' })).toBeNull();
     });
   });
 

@@ -164,17 +164,26 @@
     }
   }
 
-  /* The room the board may take, which Board.tsx measures: the column's width, and the window
-     less what stands over and under the board (the navbar and page padding 72px, the panel's
-     34px, the strip's 48px, the page's foot 16px, the footer 40px). */
+  /* The room the board may take, which Board.tsx measures: the page's width less the right
+     column, the gap and the panel's 26px; the window's height less what stands over and under
+     the board (the navbar and page padding 72px, the panel's 26px, the strip's 48px, the
+     page's foot 16px, the footer 40px). Sized from `.board-page`, never from the panel: that
+     one is as wide as the board it holds. */
   .board-space {
     position: absolute;
     top: 0;
     left: 0;
-    width: 100%;
-    height: calc(100dvh - 210px);
+    width: calc(100% - var(--side) - var(--gap) - 26px);
+    height: calc(100dvh - 202px);
     visibility: hidden;
     pointer-events: none;
+  }
+
+  /* Too short to show a whole board at a size worth playing on, so it fits the width. */
+  @media (height < 600px) {
+    .board-space {
+      height: 0;
+    }
   }
 
   #board {

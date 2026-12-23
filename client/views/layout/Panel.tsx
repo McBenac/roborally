@@ -5,7 +5,7 @@ import type { AriaAttributes, ReactNode } from 'react';
 
 export interface PanelProps {
   children: ReactNode;
-  // The board panel: 16px padding instead of 24, so the board keeps its width.
+  // The board panel: 12px padding instead of 24, so the board keeps its width.
   tight?: boolean;
   className?: string;
   // For a panel that comes and goes while the reader is busy elsewhere.

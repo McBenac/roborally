@@ -1,6 +1,6 @@
 // The onlooker's way into a started game, on the card panel where a seated player's own row
 // would be: a raised box with an eyebrow and one button — ask, wait, withdraw or give the
-// seat up — and the star rule under it. Nothing at all when there is nothing to ask for.
+// seat up. Nothing at all when there is nothing to ask for.
 import { useState } from 'react';
 import { useFind, useTracker } from 'meteor/react-meteor-data';
 import { BoardBox } from '../../../both/board_box.ts';
@@ -87,20 +87,17 @@ export function JoinPanel({ game, userId }: JoinPanelProps) {
   const variant = asking ? (off ? PRIMARY_OFF : PRIMARY) : off ? GHOST_OFF : GHOST;
 
   return (
-    <>
-      {/* Polite, so a screen reader hears the owner's answer arrive. */}
-      <div className={BOX} aria-live="polite">
-        <p className={state === 'approved' ? EYEBROW_APPROVED : EYEBROW}>{WORDS[state].eyebrow}</p>
-        <button
-          type="button"
-          className={`${BTN} ${asking ? ASK_SIZE : GHOST_SIZE} ${variant}`}
-          disabled={off}
-          onClick={send}
-        >
-          {WORDS[state].button}
-        </button>
-      </div>
-      <hr className="star-well mt-6 mb-7" />
-    </>
+    // Polite, so a screen reader hears the owner's answer arrive.
+    <div className={BOX} aria-live="polite">
+      <p className={state === 'approved' ? EYEBROW_APPROVED : EYEBROW}>{WORDS[state].eyebrow}</p>
+      <button
+        type="button"
+        className={`${BTN} ${asking ? ASK_SIZE : GHOST_SIZE} ${variant}`}
+        disabled={off}
+        onClick={send}
+      >
+        {WORDS[state].button}
+      </button>
+    </div>
   );
 }

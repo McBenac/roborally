@@ -4,7 +4,7 @@
 // Replaces the `cards` template. `CardPanel` rather than `Cards` because that is the
 // collection this file reads — the clash `chat` → `ChatPanel` solved at step 5.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { Mongo } from 'meteor/mongo';
 import { useFind, useTracker } from 'meteor/react-meteor-data';
 import { BoardBox } from '../../../both/board_box.ts';
@@ -38,10 +38,11 @@ import { modalAlert } from '../../helper/modalDialogs.ts';
 import { useRouteParam } from '../useRouteParam.ts';
 import { dismissAsync } from '../game/DismissButton.tsx';
 import { Power } from '../icons/Power.tsx';
+import { Panel } from '../layout/Panel.tsx';
 import { Card } from './Card.tsx';
 import type { UICard } from './Card.tsx';
 import { JoinPanel } from './JoinPanel.tsx';
-import { EYEBROW, OptionCards, PlayerHeader, PlayerStatus } from './PlayerStatus.tsx';
+import { OptionCards, PlayerHeader, PlayerStatus } from './PlayerStatus.tsx';
 
 // The label may not wrap, so the font is sized from the button row's own width
 // (`@container` on it) and capped at the 14px it reads at when there is room. 5.8cqi is
@@ -75,7 +76,7 @@ const TIMER_URGENT_ON_RED = 'animate-timer-pulse bg-countdown text-white';
 // Outlined and muted, so it reads as a fact about the game, not a live reading like the pill.
 const ROUNDS_TAG =
   'inline-flex h-[22px] shrink-0 items-center rounded-full border border-line px-2.5 text-xs font-semibold whitespace-nowrap text-muted';
-const GRID = 'mt-2 grid grid-cols-5 gap-1.5';
+const GRID = 'grid grid-cols-[repeat(5,minmax(0,var(--card)))] justify-center gap-1.5';
 
 /** The heading. The template's `gameState` helper, switch for switch. */
 function phaseLabel(game: Game, player: Player | undefined, userId: string | null) {
@@ -171,9 +172,11 @@ export interface CardPanelProps {
   // The seats and the join requests have arrived. Until then a seated player has no row
   // yet either, and must not be offered a seat.
   seatsLoaded?: boolean;
+  // What scrolls under the other robots: the chat.
+  children?: ReactNode;
 }
 
-export function CardPanel({ seatsLoaded = true }: CardPanelProps) {
+export function CardPanel({ seatsLoaded = true, children }: CardPanelProps) {
   const gameId = useRouteParam('_id');
   const game = useTracker(() => (gameId ? Games.findOne(gameId) : undefined), [gameId]);
   const userId = useTracker(() => Meteor.userId());
@@ -252,7 +255,7 @@ export function CardPanel({ seatsLoaded = true }: CardPanelProps) {
     submitCards(game, () => setPickedSlot(0));
   }, [game, isNonPlayer, submitted]);
 
-  if (!game) return null;
+  if (!game) return children;
 
   const programTimeLeft = secondsLeft(game, now);
   const clock = {
@@ -340,157 +343,172 @@ export function CardPanel({ seatsLoaded = true }: CardPanelProps) {
   };
 
   return (
-    <div data-countdown={countdown}>
-      <div className="flex items-center justify-center gap-3">
-        <h3 className="mt-0 mb-0 text-lg">{phaseLabel(game, player, userId)}</h3>
-        {!isNonPlayer && timeLeft > 0 && (
-          <span className={`${TIMER_PILL} ${timerPill}`} aria-label={`${timeLeft} seconds left`}>
-            {timeLeft}
-          </span>
-        )}
-      </div>
-      {/* For every reader, spectators included: the lobby that showed the option is gone. */}
-      {game.timedRounds && (
-        <div className="mt-2 flex justify-center">
-          <span className={ROUNDS_TAG}>{game.roundSeconds}s rounds</span>
-        </div>
-      )}
-      <hr className="star-well mt-3 mb-7" />
-      {player && showCards ? (
-        // `player-robot`, `hand` and `playing` are contract: the browser journey programs
-        // its five cards through them.
-        <div className="player-robot">
-          {/* No hand and no registers while the robot is still down: the server deals
-              nothing until the player cancels, so the choice is made blind. */}
-          {!player.isPoweredDown() && (
-            <>
-              <p className={EYEBROW}>Your hand</p>
-              <div className={`hand ${GRID}`}>
-                {addUIData(hand, true, false, false, deckSize, chosenIds).map((card, index) => (
-                  // Keyed by card, so the deal replaces the placeholder nodes rather than
-                  // cross-fading each one into a card through the stylesheet's transition.
-                  <Card
-                    key={card.class ? card.cardId : `lost-${index}`}
-                    card={card}
-                    // A slot lost to damage has no card and, as in the template, no handler.
-                    onClick={card.class ? () => onHandClick(card) : undefined}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-          <div className="mt-4">
-            <PlayerHeader
-              player={player}
-              own
-              checkpointCnt={checkpointCnt}
-              gameShape={game.robotShape}
-            />
+    <>
+      {/* The panel's stylesheet recolors it from `data-countdown`, through `:has()`. */}
+      <Panel className="[--card:var(--own-card)]">
+        <div data-countdown={countdown}>
+          <div className="flex items-center justify-center gap-3">
+            <h3 className="mt-0 mb-0 text-lg md:text-base lg:text-lg">
+              {phaseLabel(game, player, userId)}
+            </h3>
+            {!isNonPlayer && timeLeft > 0 && (
+              <span
+                className={`${TIMER_PILL} ${timerPill}`}
+                aria-label={`${timeLeft} seconds left`}
+              >
+                {timeLeft}
+              </span>
+            )}
           </div>
-          {player.isPoweredDown() ? (
-            <div className="mt-4">
-              <p className="mb-0 text-base">Your robot is powered down</p>
-              <p className="mb-0 text-xs text-muted">
-                Click Cancel to power up and take a hand. Click Continue to stay powered down for
-                this turn.
-              </p>
+          {/* For every reader, spectators included: the lobby that showed the option is gone. */}
+          {game.timedRounds && (
+            <div className="mt-1 flex justify-center">
+              <span className={ROUNDS_TAG}>{game.roundSeconds}s rounds</span>
+            </div>
+          )}
+          <hr className="star-well mt-2 mb-3.5" />
+          {player && showCards ? (
+            // `player-robot`, `hand` and `playing` are contract: the browser journey programs
+            // its five cards through them.
+            <div className="player-robot">
+              {/* No hand and no registers while the robot is still down: the server deals
+              nothing until the player cancels, so the choice is made blind. */}
+              {!player.isPoweredDown() && (
+                <>
+                  <h4 className="sr-only">Your hand</h4>
+                  <div className={`hand ${GRID}`}>
+                    {addUIData(hand, true, false, false, deckSize, chosenIds).map((card, index) => (
+                      // Keyed by card, so the deal replaces the placeholder nodes rather than
+                      // cross-fading each one into a card through the stylesheet's transition.
+                      <Card
+                        key={card.class ? card.cardId : `lost-${index}`}
+                        card={card}
+                        // A slot lost to damage has no card and, as in the template, no handler.
+                        onClick={card.class ? () => onHandClick(card) : undefined}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="mt-2">
+                <PlayerHeader
+                  player={player}
+                  own
+                  checkpointCnt={checkpointCnt}
+                  gameShape={game.robotShape}
+                />
+              </div>
+              {player.isPoweredDown() ? (
+                <div className="mt-2">
+                  <p className="mb-0 text-base">Your robot is powered down</p>
+                  <p className="mb-0 text-xs text-muted">
+                    Click Cancel to power up and take a hand. Click Continue to stay powered down
+                    for this turn.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <h4 className="sr-only">Registers</h4>
+                  <div className={`playing mt-1.5 ${GRID}`}>
+                    {addUIData(chosen, false, player.lockedCnt(), true, deckSize).map((card) => (
+                      // Keyed by slot and content, as the template's per-item nodes were: a slot
+                      // that fills or empties is a new node, not a transition between two looks.
+                      <Card
+                        key={`${card.slot}-${card.cardId}`}
+                        card={card}
+                        selected={card.slot === slotIndex}
+                        timeLeft={programTimeLeft}
+                        onClick={() => onRegisterClick(card)}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
+              <OptionCards optionCards={player.optionCards} />
+              <div className="play-buttons @container mt-2.5 flex justify-center gap-3">
+                <button
+                  type="button"
+                  className={`${BTN} ${power[2]}`}
+                  aria-label={power[1]}
+                  onClick={onPowerClick}
+                >
+                  {power[0]}
+                  <Power className={BTN_ICON} />
+                </button>
+                {/* `a.playBtn` and its `disabled` class are contract: the browser journey waits
+                for the class to go and then clicks the anchor. */}
+                <a
+                  href="#"
+                  className={`${BTN} ${canSubmit ? PRIMARY : PRIMARY_OFF} playBtn`}
+                  aria-disabled={!canSubmit}
+                  aria-label={submitLabel}
+                  onClick={onPlayClick}
+                >
+                  {submitVerb}
+                  {stayingDown && <Power className={BTN_ICON} />}
+                </a>
+              </div>
+            </div>
+          ) : player ? (
+            <div className="player-robot">
+              <PlayerStatus
+                player={player}
+                game={game}
+                own
+                checkpointCnt={checkpointCnt}
+                deckSize={deckSize}
+              />
             </div>
           ) : (
-            <>
-              <p className={`${EYEBROW} mt-4`}>Registers</p>
-              <div className={`playing ${GRID}`}>
-                {addUIData(chosen, false, player.lockedCnt(), true, deckSize).map((card) => (
-                  // Keyed by slot and content, as the template's per-item nodes were: a slot
-                  // that fills or empties is a new node, not a transition between two looks.
-                  <Card
-                    key={`${card.slot}-${card.cardId}`}
-                    card={card}
-                    selected={card.slot === slotIndex}
-                    timeLeft={programTimeLeft}
-                    onClick={() => onRegisterClick(card)}
-                  />
-                ))}
-              </div>
-            </>
+            // A reader with no seat: where their own row would be, the box to ask for one, or nothing.
+            seatsLoaded && <JoinPanel game={game} userId={userId} />
           )}
-          <OptionCards optionCards={player.optionCards} />
-          <div className="play-buttons @container mt-4 flex justify-center gap-3">
-            <button
-              type="button"
-              className={`${BTN} ${power[2]}`}
-              aria-label={power[1]}
-              onClick={onPowerClick}
-            >
-              {power[0]}
-              <Power className={BTN_ICON} />
-            </button>
-            {/* `a.playBtn` and its `disabled` class are contract: the browser journey waits
-                for the class to go and then clicks the anchor. */}
-            <a
-              href="#"
-              className={`${BTN} ${canSubmit ? PRIMARY : PRIMARY_OFF} playBtn`}
-              aria-disabled={!canSubmit}
-              aria-label={submitLabel}
-              onClick={onPlayClick}
-            >
-              {submitVerb}
-              {stayingDown && <Power className={BTN_ICON} />}
-            </a>
-          </div>
         </div>
-      ) : player ? (
-        <div className="player-robot">
-          <PlayerStatus
-            player={player}
-            game={game}
-            own
-            checkpointCnt={checkpointCnt}
-            deckSize={deckSize}
-          />
-        </div>
-      ) : (
-        // A reader with no seat: where their own row would be, the box to ask for one, with
-        // its own rule under it, or nothing.
-        seatsLoaded && <JoinPanel game={game} userId={userId} />
-      )}
-      {player && <hr className="star-well mt-7 mb-7" />}
-      {others.map((other) => {
-        const dismiss = dismissState({
-          owner: userId !== null && game.userId === userId,
-          own: false,
-          lives: other.lives,
-          started: game.started,
-          ended: game.gamePhase === GameState.PHASE.ENDED,
-          programming: game.gamePhase === GameState.PHASE.PROGRAM,
-        });
-        return (
-          // `relative` holds the owner's X in the box's corner.
-          <div
-            key={other._id}
-            className="other-robot relative mt-3 rounded-control bg-raised px-3 py-2.5"
-          >
-            <PlayerStatus
-              player={other}
-              game={game}
-              own={false}
-              checkpointCnt={checkpointCnt}
-              deckSize={deckSize}
-              onDismiss={
-                dismiss === 'hidden'
-                  ? undefined
-                  : (name) =>
-                      dismissAsync(
-                        game._id,
-                        other.userId,
-                        dismissPrompt(name, game.started, living)
-                      )
-              }
-              dismissOff={dismiss === 'off'}
-            />
-          </div>
-        );
-      })}
-    </div>
+      </Panel>
+      <div className="right-scroll">
+        {others.length > 0 && (
+          <Panel className="[--card:var(--robot-card)] flex flex-col gap-2">
+            {others.map((other) => {
+              const dismiss = dismissState({
+                owner: userId !== null && game.userId === userId,
+                own: false,
+                lives: other.lives,
+                started: game.started,
+                ended: game.gamePhase === GameState.PHASE.ENDED,
+                programming: game.gamePhase === GameState.PHASE.PROGRAM,
+              });
+              return (
+                // `relative` holds the owner's X in the box's corner.
+                <div
+                  key={other._id}
+                  className="other-robot relative rounded-control bg-raised px-2.5 pt-2 pb-2.5"
+                >
+                  <PlayerStatus
+                    player={other}
+                    game={game}
+                    own={false}
+                    checkpointCnt={checkpointCnt}
+                    deckSize={deckSize}
+                    onDismiss={
+                      dismiss === 'hidden'
+                        ? undefined
+                        : (name) =>
+                            dismissAsync(
+                              game._id,
+                              other.userId,
+                              dismissPrompt(name, game.started, living)
+                            )
+                    }
+                    dismissOff={dismiss === 'off'}
+                  />
+                </div>
+              );
+            })}
+          </Panel>
+        )}
+        {children}
+      </div>
+    </>
   );
 }
 

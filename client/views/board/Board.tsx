@@ -17,7 +17,7 @@ import type { Game } from '../../../collections/games.ts';
 import { Players } from '../../../collections/players.ts';
 import type { Player, PlayerDoc } from '../../../collections/players.ts';
 import { modalAlert } from '../../helper/modalDialogs.ts';
-import { tileSizeFor } from '../../lib/boardFit.ts';
+import { columnHeightFor, tileSizeFor } from '../../lib/boardFit.ts';
 import type { BoardFit } from '../../lib/boardFit.ts';
 import { markerSrc, robotSrc } from '../../lib/robotPictures.ts';
 import { useRouteParam } from '../useRouteParam.ts';
@@ -57,7 +57,7 @@ const WINNER =
   'm-0 min-w-0 flex-1 truncate text-center text-[length:min(18px,3.2cqi)] leading-tight';
 // The margins are the gap between the registers and the phases.
 const FIT_BUTTON =
-  'ml-1.5 flex w-8 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-card border border-white/22 bg-transparent p-0 @min-[440px]:ml-2.5 @min-[440px]:w-9 text-white/78 hover:border-white/40 hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'ml-1.5 flex w-8 shrink-0 [@media(height<600px)]:hidden cursor-pointer items-center justify-center self-stretch rounded-card border border-white/22 bg-transparent p-0 @min-[440px]:ml-2.5 @min-[440px]:w-9 text-white/78 hover:border-white/40 hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 
 /** The tile size before the board has been measured, and when there is nothing to measure. */
 const DEFAULT_TILE_SIZE = 50;
@@ -408,7 +408,6 @@ export function Board() {
 
   const boardRef = useRef<HTMLDivElement>(null);
   const spaceRef = useRef<HTMLDivElement>(null);
-  const [fit, toggleFit] = useBoardFit();
   const [tileSize, setTileSize] = useState(DEFAULT_TILE_SIZE);
   // One element per robot, by player id, for the glide below.
   const robotEls = useRef(new Map<string, HTMLDivElement>());
@@ -425,9 +424,10 @@ export function Board() {
   const columns = board.width;
   const rows = board.height;
   const showBoard = game !== undefined;
+  const [fit, toggleFit] = useBoardFit(columns, rows);
 
-  // The tile size comes from `.board-space`, an unseen box as wide as the column and as tall
-  // as the window leaves room for. Not from the board: a board that watches itself answers its
+  // The tile size comes from `.board-space`, an unseen box as wide and as tall as the page
+  // leaves room for. Not from the board: a board that watches itself answers its
   // own resize. The `--tile-size` custom property is what game.css sizes the tiles, robots and
   // markers from; the board's own width and height are pinned so the floated tiles wrap
   // exactly once.
@@ -439,15 +439,21 @@ export function Board() {
     const measure = () => {
       // One row more than the tiles: the parking row, where a robot that is out or waiting
       // to re-enter sits (removePlayerWithDelay parks at y = board.height).
-      const size = tileSizeFor(fit, {
+      const room = {
         width: space.offsetWidth,
         height: space.offsetHeight,
         columns,
         rows: rows + 1,
-      });
+      };
+      const size = tileSizeFor(fit, room);
       el.style.setProperty('--tile-size', `${size}px`);
       el.style.width = `${size * columns}px`;
       el.style.height = `${size * (rows + 1)}px`;
+      // The right column's height follows the board's; the stylesheet adds the panel round it.
+      el.closest<HTMLElement>('.board-page')?.style.setProperty(
+        '--column-height',
+        `${columnHeightFor(size, room)}px`
+      );
       setTileSize(size);
     };
     measure();
@@ -549,7 +555,7 @@ export function Board() {
     selectRespawnDirection({ gameId: game._id, direction }).catch(reportRefusal);
 
   return (
-    <div className="relative">
+    <div>
       <div ref={spaceRef} className="board-space" aria-hidden="true" />
       {gameEnded ? (
         // The notice takes the strip's place and its box, so the board under it stays put:

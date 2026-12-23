@@ -59,7 +59,7 @@
     box-shadow: var(--shadow-panel);
   }
   .panel-tight {
-    padding: 16px;
+    padding: 12px;
   }
   .panel:has([data-countdown='running']) {
     --panel-bg: var(--color-countdown);
@@ -89,6 +89,85 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     gap: 24px;
     align-items: start;
+  }
+  /* The board page: the board's panel, as wide as its board, and a right column of one width
+     per breakpoint. `--column-height` is Board.tsx's, the board's own height or more; 74px is
+     the panel's padding and border and the strip. */
+  .board-page {
+    --side: 312px;
+    --gap: 16px;
+    --own-card: min(50px, 6.5dvh);
+    --robot-card: min(48px, 7dvh);
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--gap);
+  }
+  @media (width >= 64rem) {
+    .board-page {
+      --side: 352px;
+      --gap: 24px;
+      --own-card: min(58px, 6.5dvh);
+      --robot-card: min(52px, 7dvh);
+    }
+  }
+  @media (width >= 80rem) {
+    .board-page {
+      --side: 384px;
+    }
+  }
+  .board-page > .panel {
+    flex: none;
+    /* The strip's 380px, where there is room for it. */
+    min-width: min(406px, 100% - var(--side) - var(--gap));
+  }
+  /* In place while the page scrolls under a board fitted to the width. The side padding is
+     room for the panels' shadows, which a scroller cuts off at its edge. The column scrolls
+     itself only when the reader's own panel leaves the list under it no room. */
+  .board-page > .right-panel {
+    position: sticky;
+    top: 16px;
+    flex: none;
+    box-sizing: content-box;
+    width: var(--side);
+    max-height: min(var(--column-height, 100dvh) + 74px, 100dvh - 88px);
+    margin-inline: -16px;
+    padding-inline: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-navy) transparent;
+  }
+  @media (height < 600px) {
+    .board-page > .right-panel {
+      position: static;
+      max-height: calc(var(--column-height, 100dvh) + 74px);
+    }
+  }
+  .board-page .right-panel .panel {
+    flex: none;
+    padding: 14px;
+  }
+  @media (width < 64rem) {
+    .board-page .right-panel .panel {
+      padding: 12px 10px;
+    }
+  }
+  /* The other robots and the chat, scrolling under the reader's own robot. */
+  .right-scroll {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 96px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-panel);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-navy) transparent;
   }
   .stack {
     display: flex;

@@ -33,6 +33,7 @@ const TURN_RIGHT = 6;
 // The default board is 12 tiles wide, so a 600px board is 50px tiles.
 const BOARD_PX = 600;
 const TILE = 50;
+const DOUBLE = 'around_the_world';
 
 type Overrides = Record<string, unknown>;
 
@@ -216,23 +217,55 @@ describe('tile geometry', () => {
     expect(robot().style.left).toBe('0px');
   });
 
-  it('switches between the two fits and remembers the choice', async () => {
+  it('starts fitted to the height, switches, and remembers the choice', async () => {
     const user = userEvent.setup();
     const { game } = await openBoard();
     spaceHeight = (game.board().height + 1) * 30;
     const { unmount } = renderAt(<Board />);
+    expect(board().style.getPropertyValue('--tile-size')).toBe('30px');
+    expect(board().style.height).toBe(`${spaceHeight}px`);
+
+    await user.click(screen.getByRole('button', { name: 'Fit board to width' }));
+    expect(board().style.getPropertyValue('--tile-size')).toBe('50px');
+
+    unmount();
+    renderAt(<Board />);
     expect(board().style.getPropertyValue('--tile-size')).toBe('50px');
 
     await user.click(screen.getByRole('button', { name: 'Fit board to height' }));
     expect(board().style.getPropertyValue('--tile-size')).toBe('30px');
-    expect(board().style.height).toBe(`${spaceHeight}px`);
+  });
 
-    unmount();
+  it('starts a double board fitted to the width, with a choice of its own', async () => {
+    localStorage.setItem('boardFit', 'height');
+    const { game } = await openBoard({ game: { boardName: DOUBLE } });
+    spaceHeight = (game.board().height + 1) * 20;
+
     renderAt(<Board />);
-    expect(board().style.getPropertyValue('--tile-size')).toBe('30px');
 
-    await user.click(screen.getByRole('button', { name: 'Fit board to width' }));
     expect(board().style.getPropertyValue('--tile-size')).toBe('50px');
+    await userEvent.click(screen.getByRole('button', { name: 'Fit board to height' }));
+    expect(board().style.getPropertyValue('--tile-size')).toBe('20px');
+    expect(localStorage.getItem('boardFitDouble')).toBe('height');
+  });
+
+  it('hands the right column its height', async () => {
+    const { game } = await openBoard();
+    const rows = game.board().height + 1;
+    spaceHeight = rows * 30;
+    renderAt(
+      <div className="board-page">
+        <Board />
+      </div>
+    );
+    const column = () =>
+      document.querySelector<HTMLElement>('.board-page')!.style.getPropertyValue('--column-height');
+    expect(column()).toBe(`${rows * 30}px`);
+
+    // A tall window: the board stops at the width, and the column takes the rest of the room.
+    spaceHeight = 2000;
+    act(() => resized.forEach((callback) => callback()));
+    expect(column()).toBe('2000px');
   });
 });
 

@@ -412,16 +412,23 @@ describe('ChatPanel', () => {
       expect(navigations_()).toEqual([]);
     });
 
-    it('returns to the list anyway when the server refuses the leave', async () => {
-      vi.spyOn(Meteor, 'callAsync').mockRejectedValue({ reason: 'Not your game.' });
+    // Refused means still seated: the phase can move on while the confirmation is open, and
+    // a player sent to the list would think they had left while their robot plays on.
+    it('stays on the board when the server refuses the leave, and says why', async () => {
+      vi.spyOn(Meteor, 'callAsync').mockRejectedValue({
+        reason: 'You can only leave during the program phase',
+      });
       await openGame({ seated: true });
 
       renderAt(<ChatPanel />);
       await userEvent.click(exitButton()!);
 
-      await vi.waitFor(() => expect(modalAlert).toHaveBeenCalledWith('Not your game.'));
-      // The navigation is recorded by the router on its next render, a tick after the alert.
-      await vi.waitFor(() => expect(navigations_()).toEqual(['/']));
+      await vi.waitFor(() =>
+        expect(modalAlert).toHaveBeenCalledWith('You can only leave during the program phase')
+      );
+      // A navigation is recorded by the router on its next render, a tick after the alert.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(navigations_()).toEqual([]);
     });
 
     it('just leaves the page for somebody holding no robot', async () => {

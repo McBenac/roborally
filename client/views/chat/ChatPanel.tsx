@@ -126,12 +126,11 @@ export function ChatPanel() {
           'If you leave, you will forfeit the game, are you sure you want to give up?'
         )
       ) {
+        // A refusal leaves the player seated (the phase can move on while the dialog is
+        // open), so they stay on the board with the reason, not on the list.
         leaveGame({ gameId: game!._id }).then(
           () => navigate(paths.gameList()),
-          (error) => {
-            modalAlert(error.reason);
-            navigate(paths.gameList());
-          }
+          (error) => modalAlert(error.reason)
         );
       }
     } else {

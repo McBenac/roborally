@@ -20,6 +20,7 @@ import { backfillAsync } from './backfill.ts';
 import { markBooted } from './boot.ts';
 import { startCron } from './cron.ts';
 import { buildHighscores } from './highscores.ts';
+import { ensureIndexesAsync } from './indexes.ts';
 import {
   rescheduleProgramTimersAsync,
   rescheduleRespawnClocksAsync,
@@ -43,6 +44,9 @@ Meteor.startup(async () => {
   // client can reach a method. A game without `step` would refuse every claim its turn
   // chain makes, so this cannot wait for a tick. See server/backfill.ts.
   await backfillAsync();
+  // Before a client can reach a method too: the join reads the unique index's refusal as
+  // "already seated". See server/indexes.ts.
+  await ensureIndexesAsync();
   // After the backfills: the most-won list groups on `winnerUserId`, which they fill in.
   await buildHighscores();
 

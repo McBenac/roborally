@@ -94,4 +94,26 @@ describe('a join beside the start', () => {
 
     await expectEveryRobotPlaced(gameId, 2);
   });
+
+  it('seats no more players than the game holds when two join for the last seat', async () => {
+    const { gameId } = await lobby({ maxPlayers: 3 });
+    const a = await loginAs();
+    const b = await loginAs();
+
+    const results = await Promise.allSettled([joinGameAsync(gameId, a), joinGameAsync(gameId, b)]);
+
+    const players = await Players.find({ gameId }).fetchAsync();
+    expect(players.length).toBeLessThanOrEqual(3);
+    // Whoever is not seated was told why, and left nothing behind.
+    const seated = new Set(players.map((p) => p.userId));
+    results.forEach((result, i) => {
+      const user = [a, b][i];
+      if (result.status === 'fulfilled') expect(seated.has(user._id)).toBe(true);
+      else {
+        expect(result.reason).toMatchObject({ error: 403, reason: 'Game is full.' });
+        expect(seated.has(user._id)).toBe(false);
+      }
+    });
+    expect(await Cards.find({ gameId }).countAsync()).toBe(players.length);
+  });
 });

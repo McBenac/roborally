@@ -73,10 +73,20 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
 // The seat itself, checked again once it is written: the checks above read the game before
 // the seat was there. A claim on the game since then moves `step` — the start's claim, which
 // comes before the start reads its players, so a seat written after it would be dealt in
-// without a start point — and a game removed meanwhile is gone. Either way the seat goes again.
+// without a start point — a game removed meanwhile is gone, and two joins can each have
+// counted the last seat free. Either way the seat goes again. Two joins that land together
+// on the last seat can both go; neither is ever seated past the limit.
 async function takeSeatAsync(game: Game, userId: string, author: string) {
   const { _id: gameId } = game;
-  const playerId = await Players.insertAsync(newPlayerDoc(gameId, userId, author, game.boardName));
+  let playerId;
+  try {
+    playerId = await Players.insertAsync(newPlayerDoc(gameId, userId, author, game.boardName));
+  } catch (error) {
+    // The unique index of server/indexes.ts: a join for the same account, beside this one,
+    // has the seat already.
+    if (isDuplicateKey(error)) return;
+    throw error;
+  }
   await Cards.insertAsync(newCardsDoc(gameId, playerId, userId));
 
   const now = await Games.findOneAsync(gameId);
@@ -84,6 +94,8 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
   if (!now) refusal = new Meteor.Error(404, 'Game id not found!');
   else if (now.started || now.step !== game.step) {
     refusal = new Meteor.Error(403, 'Game already started.');
+  } else if ((await Players.find({ gameId }).countAsync()) > now.max_player) {
+    refusal = new Meteor.Error(403, 'Game is full.');
   }
   if (!refusal) return;
   await Cards.removeAsync({ playerId });

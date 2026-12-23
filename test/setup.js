@@ -364,6 +364,18 @@ function beginWrite() {
 
 const allFakeCollections = [];
 
+// A document's values under a unique index, as one comparable string.
+function uniqueKey(doc, keys) {
+  return JSON.stringify(Object.keys(keys).map((path) => getPath(doc, path) ?? null));
+}
+
+function duplicateKeyError(collection, key) {
+  return Object.assign(
+    new Error(`E11000 duplicate key error collection: ${collection} dup key: ${key}`),
+    { name: 'MongoServerError', code: 11000 }
+  );
+}
+
 class FakeCollection {
   constructor(name, options = {}) {
     this.name = name;
@@ -377,12 +389,33 @@ class FakeCollection {
     this.schema = options.schema;
     this._allowRules = [];
     this._denyRules = [];
+    this._indexes = [];
     allFakeCollections.push(this);
   }
 
+  // Indexes go with the documents: server/indexes.ts makes them at startup, and a test that
+  // has not run it seats one user twice in a fixture game as freely as it always has.
   _reset() {
     this._docs.clear();
     this._seq = 0;
+    this._indexes = [];
+  }
+
+  // What server/indexes.ts asks for, recorded so a test can read it back. Only `unique`
+  // changes what the fake does, and only on insert — no update in the app moves a field a
+  // unique index covers. A build over documents that already break it is refused as Mongo
+  // refuses it, so the warning for an old database is reachable too.
+  async createIndexAsync(keys, options = {}) {
+    const index = { keys, options };
+    if (options.unique) {
+      const seen = new Set();
+      for (const doc of this._docs.values()) {
+        const key = uniqueKey(doc, keys);
+        if (seen.has(key)) throw duplicateKeyError(this.name, key);
+        seen.add(key);
+      }
+    }
+    this._indexes.push(index);
   }
 
   _rawMatches(selector) {
@@ -421,13 +454,16 @@ class FakeCollection {
   // The insert itself, uncounted by the crash hook, so that an upsert is one write and
   // not two. A taken `_id` is refused as Mongo refuses it: a row keyed on purpose (one
   // join request per user and game) relies on that refusal, and an overwrite would hide it.
+  // A unique index refuses a second document with its values the same way.
   _insert(doc) {
     const _id = doc._id || `${this.name}_${++this._seq}`;
-    if (this._docs.has(_id)) {
-      throw Object.assign(
-        new Error(`E11000 duplicate key error collection: ${this.name} dup key: { _id: "${_id}" }`),
-        { name: 'MongoServerError', code: 11000 }
-      );
+    if (this._docs.has(_id)) throw duplicateKeyError(this.name, `{ _id: "${_id}" }`);
+    for (const { keys, options } of this._indexes) {
+      if (!options.unique) continue;
+      const key = uniqueKey(doc, keys);
+      for (const other of this._docs.values()) {
+        if (uniqueKey(other, keys) === key) throw duplicateKeyError(this.name, key);
+      }
     }
     this._docs.set(_id, structuredClone({ ...doc, _id }));
     return _id;

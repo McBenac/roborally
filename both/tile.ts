@@ -63,10 +63,10 @@ export class Tile {
       case Tile.ROLLER:
         description =
           this.speed === 2
-            ? `This is an express converyor belt. \
+            ? `This is an express conveyor belt. \
 You will move 2 spaces in the direction of the arrow \
 when ending here after a card has been played.`
-            : `This is a converyor belt. \
+            : `This is a conveyor belt. \
 You will move 1 space in the direction of the arrow \
 when ending here after a card has been played.`;
         break;

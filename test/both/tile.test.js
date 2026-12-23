@@ -108,11 +108,13 @@ describe('setType / description', () => {
     const normal = new Tile();
     normal.setType(Tile.ROLLER);
     expect(normal.description).toMatch(/move 1 space/);
+    expect(normal.description).toMatch(/This is a conveyor belt/);
 
     const express = new Tile();
     express.speed = 2;
     express.setType(Tile.ROLLER);
     expect(express.description).toMatch(/move 2 spaces/);
+    expect(express.description).toMatch(/express conveyor belt/);
   });
 
   it('describes gear rotation direction from gear_type', () => {

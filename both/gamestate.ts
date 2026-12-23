@@ -675,12 +675,13 @@ async function playMoveBot(game: Game) {
 
 async function playMoveBoard(game: Game) {
   const players = await game.playersOnBoardAsync();
-  // Express belts move one square first, then every belt (express included) one square.
-  // Each pass reads the robots where the previous one left them.
+  // Board elements move in this order: express belts one square, then every belt (express
+  // included) one square, then pushers, then gears. Each pass reads the robots where the
+  // previous one left them.
   await GameLogic.executeExpressRollers(players);
   await GameLogic.executeRollers(players);
-  await GameLogic.executeGears(players);
   await GameLogic.executePushers(players);
+  await GameLogic.executeGears(players);
 
   await game.nextPlayPhaseAsync(GameState.PLAY_PHASE.LASERS);
 }

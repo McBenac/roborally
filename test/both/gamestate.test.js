@@ -582,7 +582,8 @@ describe('nextPlayPhaseAsync: MOVE_BOTS', () => {
 });
 
 describe('nextPlayPhaseAsync: MOVE_BOARD', () => {
-  // Express belts move one square, then every belt (express included) one square.
+  // The board elements move in a fixed order: express belts one square, then every belt
+  // (express included) one square, then pushers, then gears.
   async function moveBoard(game) {
     guardRecursion('nextPlayPhaseAsync');
     const p = GameState.nextPlayPhaseAsync(game._id);
@@ -631,6 +632,26 @@ describe('nextPlayPhaseAsync: MOVE_BOARD', () => {
     await moveBoard(game);
 
     expect((await Players.findOneAsync(player._id)).position).toEqual({ x: 2, y: 1 });
+  });
+
+  it('runs pushers before gears, so a robot pushed onto a gear is turned', async () => {
+    const board = stubBoard();
+    Object.assign(board.getTile(1, 1), { type: Tile.PUSHER, move: { x: 1, y: 0 }, pusher_type: 1 });
+    Object.assign(board.getTile(2, 1), { type: Tile.GEAR, rotate: 1 });
+    const game = await insertGame({
+      playPhase: GameState.PLAY_PHASE.MOVE_BOARD,
+      playPhaseCount: 1,
+    });
+    const player = await insertPlayer(game._id, {
+      position: { x: 1, y: 1 },
+      direction: GameLogic.UP,
+    });
+
+    await moveBoard(game);
+
+    const after = await Players.findOneAsync(player._id);
+    expect(after.position).toEqual({ x: 2, y: 1 });
+    expect(after.direction).toBe(GameLogic.RIGHT);
   });
 });
 

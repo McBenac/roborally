@@ -14,7 +14,6 @@ import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { BoardBox } from '../../both/board_box.ts';
 import { stubBoard } from '../helpers/board.js';
-import { ensureIndexesAsync } from '../../server/indexes.ts';
 
 // GameState's phase-dispatch methods (nextGamePhaseAsync/nextPlayPhaseAsync) often
 // end by recursively calling themselves to advance to the next phase. Letting that
@@ -2466,7 +2465,8 @@ describe('the deal seats a guest the owner let in', () => {
   // The unique index on cards `playerId` refuses a second insert for a seat, so the seat writes
   // its cards row as the join and the deal do, and a row written for it first stays the only one.
   it('keeps one cards row when one is written for the seat between its two rows', async () => {
-    await ensureIndexesAsync();
+    // The index server/indexes.ts makes at startup.
+    await Cards.createIndexAsync({ playerId: 1 }, { unique: true });
     const game = await seed();
     await robot(game._id, 0);
     await guest(game._id, 'gus');

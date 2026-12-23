@@ -32,6 +32,14 @@ export async function checkNameAsync(name: string, exceptUserId?: string) {
   return trimmed;
 }
 
+// A setting written without its brackets is a one-item list: on a bare string `.includes`
+// matches any part of it. Anything odd stays in the list, where it matches nobody, because an
+// empty list lets everybody in.
+function settingList(setting: unknown): unknown[] {
+  if (!setting) return [];
+  return Array.isArray(setting) ? setting : [setting];
+}
+
 // The mailer splits `evil@evil.com, a@allowed.com` in two and sends the verification link to
 // both, so anything that is not one plain address is refused.
 const ONE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
@@ -42,8 +50,8 @@ const ONE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
 // in settings never matches. Private settings: on the client this says yes to any one address.
 export function isAllowedEmail(address: string) {
   if (!ONE_ADDRESS.test(address)) return false;
-  const allowedEmails: unknown[] = Meteor.settings?.ALLOWED_EMAILS || [];
-  const allowedDomains: unknown[] = Meteor.settings?.ALLOWED_DOMAINS || [];
+  const allowedEmails = settingList(Meteor.settings?.ALLOWED_EMAILS);
+  const allowedDomains = settingList(Meteor.settings?.ALLOWED_DOMAINS);
   if (allowedEmails.length === 0 && allowedDomains.length === 0) return true;
   const domain = address.slice(address.indexOf('@') + 1);
   return (
@@ -55,9 +63,9 @@ export function isAllowedEmail(address: string) {
 // so a hand-written setting that leaves out the brackets still names its admin. Private
 // settings never reach the browser, so on the client this is always empty.
 export function adminEmails(): string[] {
-  const setting: unknown = Meteor.settings?.ADMIN_EMAILS;
-  const list = typeof setting === 'string' ? [setting] : Array.isArray(setting) ? setting : [];
-  return list.filter((a): a is string => typeof a === 'string').map((a) => a.toLowerCase());
+  return settingList(Meteor.settings?.ADMIN_EMAILS)
+    .filter((a): a is string => typeof a === 'string')
+    .map((a) => a.toLowerCase());
 }
 
 // Admin rights belong to an address, not to an account: any address on the user that is in

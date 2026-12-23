@@ -20,9 +20,12 @@ import { Highscores } from '../../collections/highscores.ts';
 // along as dead code as every other method's do.
 
 // Server-only: the browser has no `process.env`. In development Meteor prints a mail it
-// cannot send to the log, which is enough to follow its link.
+// cannot send to the log, which is enough to follow its link. The email package also takes a
+// `packages.email` settings block, and without a `service` in it that block sends nothing.
 export function canSendMail() {
-  return !!process.env.MAIL_URL || Meteor.isDevelopment;
+  return (
+    !!process.env.MAIL_URL || !!Meteor.settings?.packages?.email?.service || Meteor.isDevelopment
+  );
 }
 
 export const isEmailAvailable = createMethod({
@@ -38,7 +41,8 @@ export const isEmailAvailable = createMethod({
 export const resendVerificationEmail = createMethod({
   name: 'resendVerificationEmail',
   open: true,
-  // Anonymous and it sends mail, so an unlimited loop here floods a real inbox.
+  // Per connection only. What protects an inbox from many connections is the per-address
+  // wait in server/limits.ts.
   rateLimit: { limit: 2, interval: 60000 },
   validate: checkArgsWith(schemas.resendVerificationEmail),
   async run({ email }: Doc<typeof schemas.resendVerificationEmail>) {
@@ -46,6 +50,10 @@ export const resendVerificationEmail = createMethod({
     // nothing here would be sent anyway.
     if (!canSendMail()) {
       throw new Meteor.Error(409, 'Email is not set up on this server.');
+    }
+    // With the gate off nobody needs this mail, and every account counts as unverified.
+    if (!Accounts._options.sendVerificationEmail) {
+      throw new Meteor.Error(409, 'This server does not ask for a verified email.');
     }
     const user = await Meteor.users.findOneAsync({ 'emails.address': email });
     if (!user) {

@@ -3964,6 +3964,19 @@ describe('addMessage', () => {
 });
 
 describe('resendVerificationEmail', () => {
+  beforeEach(() => (Accounts._options.sendVerificationEmail = true));
+  afterEach(() => delete Accounts._options.sendVerificationEmail);
+
+  it('refuses while the server does not verify addresses, whatever the address', async () => {
+    delete Accounts._options.sendVerificationEmail;
+    const send = vi.spyOn(Accounts, 'sendVerificationEmail').mockImplementation(() => {});
+
+    await expect(
+      call('resendVerificationEmail', { email: 'nobody@example.com' })
+    ).rejects.toMatchObject({ error: 409 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('refuses an address with no account', async () => {
     await expect(
       call('resendVerificationEmail', { email: 'nobody@example.com' })
@@ -4046,7 +4059,15 @@ describe('isEmailAvailable', () => {
 
       process.env.MAIL_URL = 'smtp://localhost';
       await expect(call('isEmailAvailable')).resolves.toBe(true);
+
+      delete process.env.MAIL_URL;
+      Meteor.settings.packages = { email: { service: 'Mailgun' } };
+      await expect(call('isEmailAvailable')).resolves.toBe(true);
+
+      Meteor.settings.packages = { email: { user: 'ann' } };
+      await expect(call('isEmailAvailable')).resolves.toBe(false);
     } finally {
+      delete Meteor.settings.packages;
       Meteor.isDevelopment = true;
       if (previous === undefined) delete process.env.MAIL_URL;
       else process.env.MAIL_URL = previous;

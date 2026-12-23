@@ -128,6 +128,21 @@ describe('validateNewUser — registration allowlist', () => {
     expect(() => open.newUser(withEmail('evil@evil.net, a@example.com'))).toThrow("isn't allowed");
   });
 
+  it('reads a setting written without brackets as one entry, not as text to search', async () => {
+    const byDomain = await configure({ ALLOWED_DOMAINS: 'example.org' });
+    expect(byDomain.newUser(withEmail('ann@example.org'))).toBe(true);
+    expect(() => byDomain.newUser(withEmail('evil@ple.org'))).toThrow("isn't allowed");
+
+    const byEmail = await configure({ ALLOWED_EMAILS: 'alice@example.org' });
+    expect(byEmail.newUser(withEmail('alice@example.org'))).toBe(true);
+    expect(() => byEmail.newUser(withEmail('ce@example.org'))).toThrow("isn't allowed");
+  });
+
+  it('keeps everybody out on a setting it cannot read', async () => {
+    const { newUser } = await configure({ ALLOWED_DOMAINS: { example: true } });
+    expect(() => newUser(withEmail('ann@example.org'))).toThrow("isn't allowed");
+  });
+
   it('lowercases the address before comparing, so the settings must be lowercase', async () => {
     const shouty = await configure({ ALLOWED_EMAILS: ['BEN@EXAMPLE.COM'] });
     // The setting is compared verbatim against a lowercased address, so an uppercase
@@ -202,10 +217,14 @@ describe('validateLoginAttempt — verification gate', () => {
     ).toBe(true);
   });
 
-  it('allows a user with no emails array through the gate', async () => {
+  it('blocks a user with no email address when verification is on', async () => {
     const { login } = await configure({ VERIFY_EMAILS: true });
 
-    expect(login(attempt({}))).toBe(true);
+    expect(() => login(attempt({}))).toThrow('You must verify your email address');
+    expect(() => login(attempt({ emails: [] }))).toThrow('You must verify your email address');
+
+    const { login: ungated } = await configure({ VERIFY_EMAILS: false });
+    expect(ungated(attempt({}))).toBe(true);
   });
 });
 

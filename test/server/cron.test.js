@@ -988,6 +988,79 @@ describe(UNSTARTED, () => {
 
     expect(await Games.findOneAsync(gameId)).toBeDefined();
   });
+
+  // What the start writes: the same claim as `advanceAsync` in collections/games.ts.
+  const start = (gameId) =>
+    Games.updateAsync(gameId, {
+      $set: { started: true, gamePhase: GameState.PHASE.DEAL },
+      $inc: { step: 1 },
+    });
+
+  // The job reads the open games once and then waits five seconds for each absent owner, so
+  // a game further down the list can have started by the time it is reached. Its owner
+  // dropping off after the start, a phone locked mid-match, must not take the match along.
+  it('keeps a game that started while the job was waiting on another owner', async () => {
+    await user('gone', { online: false });
+    const owner = await user('owner', { online: true });
+    const before = await insertGame({ userId: 'gone', started: false });
+    const game = await insertGame({ userId: owner, started: false });
+    const player = await insertPlayer(game._id, { userId: owner });
+    await insertCards(player._id, game._id);
+
+    const running = runCronJob(UNSTARTED);
+    await vi.advanceTimersByTimeAsync(1);
+    await start(game._id);
+    await Meteor.users.updateAsync(owner, { $set: { 'status.online': false } });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await running;
+
+    expect(await Games.findOneAsync(before._id)).toBeUndefined();
+    expect(await Games.findOneAsync(game._id)).toBeDefined();
+    expect(await Players.find({ gameId: game._id }).countAsync()).toBe(1);
+    expect(await Cards.find({ gameId: game._id }).countAsync()).toBe(1);
+  });
+
+  it('keeps a game that started during its own recheck', async () => {
+    const owner = await user('owner', { online: false });
+    const game = await insertGame({ userId: owner, started: false });
+    await insertPlayer(game._id, { userId: owner });
+
+    await runWithRecheck(UNSTARTED, () => start(game._id));
+
+    expect(await Games.findOneAsync(game._id)).toBeDefined();
+    expect(await Players.find({ gameId: game._id }).countAsync()).toBe(1);
+  });
+
+  // An account with no `status` at all has never been through mizzao:user-status. Nothing
+  // is known about it, so its game stays, and the games after it are still looked at.
+  it('keeps the game of an owner with no presence record, and goes on to the next', async () => {
+    await Meteor.users.insertAsync({ _id: 'unknown', profile: { name: 'unknown' } });
+    const owner = await user('owner', { online: false });
+    const kept = await Games.insertAsync({ userId: 'unknown', started: false });
+    const gameId = await Games.insertAsync({ userId: owner, started: false });
+
+    await runWithRecheck(UNSTARTED);
+
+    expect(await Games.findOneAsync(kept)).toBeDefined();
+    expect(await Games.findOneAsync(gameId)).toBeUndefined();
+  });
+
+  it('logs a game it could not remove and goes on to the next', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(Chat, 'removeAsync').mockRejectedValueOnce(new Error('simulated failure'));
+    const owner = await user('owner', { online: false });
+    const failed = await Games.insertAsync({ userId: owner, started: false });
+    const gameId = await Games.insertAsync({ userId: owner, started: false });
+
+    const running = runCronJob(UNSTARTED);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await running;
+
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(errors.mock.calls[0][0]).toContain(failed);
+    expect(await Games.findOneAsync(failed)).toBeDefined();
+    expect(await Games.findOneAsync(gameId)).toBeUndefined();
+  });
 });
 
 // How long the job lets a player stay offline before it takes the seat — see server/cron.ts.
@@ -1193,6 +1266,18 @@ describe(ABANDONED, () => {
     );
 
     expect(await Players.find({ gameId: game._id }).countAsync()).toBe(2);
+    expect(await Chat.find({ gameId: game._id }).countAsync()).toBe(0);
+  });
+
+  // Nothing is known about an account with no `status`, so it is not taken for gone.
+  it('keeps the seat of a player with no presence record', async () => {
+    await Meteor.users.insertAsync({ _id: 'a', profile: { name: 'ann' } });
+    const game = await insertGame();
+    await insertPlayer(game._id, { userId: 'a', name: 'ann' });
+
+    await runPastOfflineGrace();
+
+    expect(await Players.find({ gameId: game._id }).countAsync()).toBe(1);
     expect(await Chat.find({ gameId: game._id }).countAsync()).toBe(0);
   });
 

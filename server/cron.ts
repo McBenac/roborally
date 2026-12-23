@@ -45,20 +45,28 @@ SyncedCron.add({
   job: async () => {
     const openGames = await Games.find({ started: false }).fetchAsync();
     for (const game of openGames) {
-      const owner = await Meteor.users.findOneAsync(game.userId);
-      // mizzao:user-status writes `status` on login and its startup reset only touches
-      // users who were already online, so an account that has never logged in has no
-      // such field — and reading through it here would throw, as it does today. Creating
-      // a game requires a login, so the owner of one has been through that hook.
-      if (owner && !owner.status!.online) {
+      // One game failing to go must not keep the ones after it.
+      try {
+        const owner = await Meteor.users.findOneAsync(game.userId);
+        if (!isOffline(owner)) continue;
         await delay(5000);
         const ownerRecheck = await Meteor.users.findOneAsync(game.userId);
-        if (ownerRecheck && !ownerRecheck.status!.online) {
-          console.log(`Removing unstarted game: ${game._id}`);
-          // Rows and all, the same way `cancelGame` does it — a bare `Games.removeAsync`
-          // here left the players, cards, deck and chat behind as orphans.
-          await game.removeWithChildrenAsync();
-        }
+        if (!isOffline(ownerRecheck)) continue;
+        // The list was read before every wait above, so this game may have started since:
+        // claim it while it is still the unstarted game that was read, the way
+        // `advanceAsync` claims a step. The `step` bump also makes a start already under way
+        // lose its own claim.
+        const claimed = await Games.updateAsync(
+          { _id: game._id, started: false, step: game.step },
+          { $inc: { step: 1 } }
+        );
+        if (claimed === 0) continue;
+        console.log(`Removing unstarted game: ${game._id}`);
+        // Rows and all, the same way `cancelGame` does it — a bare `Games.removeAsync`
+        // here left the players, cards, deck and chat behind as orphans.
+        await game.removeWithChildrenAsync();
+      } catch (err) {
+        console.error(`Could not clean up unstarted game ${game._id}`, err);
       }
     }
   },
@@ -238,10 +246,17 @@ async function delay(ms: number) {
   return new Promise((resolve) => Meteor.setTimeout(resolve, ms));
 }
 
-// The account of a player who is offline; null for one online or with no account at all.
+// An account seen offline. mizzao:user-status writes `status` on login and its startup reset
+// only touches users who were already online, so an account it has never seen has no such
+// field. Owning a game or holding a Players row takes a login, so that should not happen;
+// if it does, nothing is known about the account, and it counts as online: kept, not removed.
+function isOffline(user: Meteor.User | undefined): user is Meteor.User {
+  return user?.status !== undefined && !user.status.online;
+}
+
+// The account of a player who is offline; null for one online, with no presence record, or
+// with no account at all.
 async function offlineAccountAsync(userId: string) {
   const user = await Meteor.users.findOneAsync(userId);
-  // `status!` for the same reason as the unstarted-game job above: holding a Players row
-  // means this account has logged in at least once.
-  return user && !user.status!.online ? user : null;
+  return isOffline(user) ? user : null;
 }

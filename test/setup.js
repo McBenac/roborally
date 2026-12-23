@@ -540,6 +540,8 @@ export function resetFakeCollections() {
   unblocked = [];
   writes = 0;
   armedCrash = null;
+  // The accounts a test seated as admins at startup, so a later test never inherits them.
+  setAdminsAtStartup([]);
 }
 
 /**
@@ -863,3 +865,7 @@ Object.assign(console, {
   debug: () => {},
   warn: () => {},
 });
+
+// Last, because both/permissions.ts builds a Meteor.EnvironmentVariable as it loads and so
+// needs the Meteor global above. resetFakeCollections() calls into it.
+const { setAdminsAtStartup } = await import('../both/permissions.ts');

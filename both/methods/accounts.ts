@@ -112,9 +112,11 @@ export const updateProfile = createMethod({
       }
       // A listed address is claimed by signing up with it, not by editing a profile: with
       // VERIFY_EMAILS off nothing would prove the new holder owns it, and the next restart
-      // would make them an admin. An admin may still move between listed addresses.
+      // would make them an admin. An admin may still move between listed addresses. The
+      // refusal reads like the one above, so it does not tell a player which addresses
+      // belong to an admin.
       if (!isAdminUser(user) && adminEmails().includes(newAddress.toLowerCase())) {
-        throw new Meteor.Error(403, 'That email is reserved for an admin on this server.');
+        throw new Meteor.Error(403, "That email isn't allowed on this server.");
       }
       // @types/meteor still types it as synchronous; in Meteor 3 it returns a promise.
       const holder = await Accounts.findUserByEmail(newAddress);

@@ -197,8 +197,11 @@ describe('updateProfile — the email', () => {
   it('leaves a player unable to take a listed address', async () => {
     setSettings({ ADMIN_EMAILS: ['boss@example.com'] });
 
+    // The same words as for an address off the allowlist, so a refusal never tells a player
+    // which addresses belong to an admin.
     await expect(update({ email: 'Boss@example.com', password: 'secret1' })).rejects.toMatchObject({
       error: 403,
+      reason: "That email isn't allowed on this server.",
     });
     expect((await stored('ben')).emails[0].address).toBe('ben@example.com');
   });

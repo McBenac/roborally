@@ -231,7 +231,9 @@ export const adminDeleteUser = createMethod({
       throw new Meteor.Error(403, "You can't delete your own account.");
     }
     const user = await findUserAsync(userId);
-    // The address stays in ADMIN_EMAILS, so its next sign-up would be an admin again.
+    // The address stays in ADMIN_EMAILS, so an account that signs up with it again becomes an
+    // admin: with VERIFY_EMAILS on once the address is verified, with it off at the next
+    // restart.
     if (isAdminUser(user)) {
       throw new Meteor.Error(
         403,

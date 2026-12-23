@@ -1,12 +1,13 @@
 // The lobby's moves that race each other: a player sitting down and the owner starting.
-// Every seat the start reads gets a start point, and a seat that lands after that is given
-// back. Kept apart from methods.test.js because these cases stub single writes to put one
-// move inside another.
+// Every seat the start reads gets a start point, a seat that lands after that is given
+// back, and every seat has its cards row. Kept apart from methods.test.js because these
+// cases stub single writes, or cut them off, to put one move inside another.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../helpers/server.js';
-import { loginAs, resetFakeCollections } from '../setup.js';
+import { crashAtWrite, loginAs, resetFakeCollections, writeCount } from '../setup.js';
 import { joinGameAsync } from '../../both/methods/games.ts';
 import { Cards } from '../../collections/cards.ts';
+import { Decks } from '../../collections/deck.ts';
 import { Games } from '../../collections/games.ts';
 import { Players } from '../../collections/players.ts';
 
@@ -14,7 +15,10 @@ const call = (name, ...args) => Meteor.callAsync(name, ...args);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 beforeEach(() => resetFakeCollections());
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  crashAtWrite(null);
+  vi.restoreAllMocks();
+});
 
 // The owner and one more player, made through the methods so every document is shaped
 // as in play.
@@ -115,5 +119,43 @@ describe('a join beside the start', () => {
       }
     });
     expect(await Cards.find({ gameId }).countAsync()).toBe(players.length);
+  });
+});
+
+describe('a join cut off between its two rows', () => {
+  // The player row is the join's first write.
+  async function cutOffJoin(gameId) {
+    crashAtWrite(writeCount() + 1, 'after');
+    await expect(call('joinGame', { gameId })).rejects.toThrow();
+    crashAtWrite(null);
+  }
+
+  it('writes the cards row on the next try', async () => {
+    const { gameId } = await lobby();
+    const late = await loginAs();
+    await cutOffJoin(gameId);
+
+    await call('joinGame', { gameId });
+
+    const player = await Players.findOneAsync({ gameId, userId: late._id });
+    expect(await Cards.find({ playerId: player._id }).countAsync()).toBe(1);
+  });
+
+  it('still gets a hand at the start when nobody tries again, and no card is lost', async () => {
+    const { owner, gameId } = await lobby();
+    await loginAs();
+    await cutOffJoin(gameId);
+    await loginAs(owner._id);
+
+    await call('startGame', { gameId });
+
+    const game = await Games.findOneAsync(gameId);
+    const hands = (await Cards.find({ gameId }).fetchAsync()).map((c) => c.handCards);
+    expect(hands).toHaveLength(3);
+    for (const hand of hands) expect(hand).toHaveLength(9);
+    const deck = (await Decks.findOneAsync({ gameId })).cards;
+    const everyCard = [...deck, ...hands.flat()];
+    expect(new Set(everyCard).size).toBe(everyCard.length);
+    expect(everyCard).toHaveLength(game.deckSize);
   });
 });

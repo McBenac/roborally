@@ -48,7 +48,14 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
   if (!game) throw new Meteor.Error(404, 'Game id not found!');
 
   const author = getUsername(user!);
-  if (!(await Players.findOneAsync({ gameId, userId: user!._id }))) {
+  const seated = await Players.findOneAsync({ gameId, userId: user!._id });
+  if (seated) {
+    // A join cut off between its two writes left the player row alone. The next try writes
+    // the other, or the player would have no hand to be dealt.
+    if (!(await Cards.findOneAsync({ playerId: seated._id }))) {
+      await Cards.insertAsync(newCardsDoc(gameId, seated._id, user!._id));
+    }
+  } else {
     // A seat in a started game goes through a request the owner answers, and the deal, or the
     // approval itself while the players program, gives it a start point and a robotId within
     // the seats the deck was sized for — see `insertJoinerAsync` in both/gamestate.ts. A lobby

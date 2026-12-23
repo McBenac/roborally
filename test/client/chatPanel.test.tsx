@@ -178,6 +178,45 @@ describe('ChatPanel', () => {
       await vi.waitFor(() => expect(box).toHaveValue(''));
     });
 
+    // The box stays editable while the message is on its way, so what is in it when the
+    // server answers may be the next message already.
+    it('keeps what was typed while the last message was on its way', async () => {
+      let confirm!: () => void;
+      vi.spyOn(Meteor, 'callAsync').mockReturnValue(
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        })
+      );
+
+      renderAt(<ChatPanel />);
+      const box = screen.getByPlaceholderText('Enter a message');
+      await userEvent.type(box, 'gg');
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await userEvent.clear(box);
+      await userEvent.type(box, 'rematch?');
+      await act(async () => confirm());
+
+      expect(box).toHaveValue('rematch?');
+    });
+
+    it('clears the box when it still holds the message that was sent', async () => {
+      let confirm!: () => void;
+      vi.spyOn(Meteor, 'callAsync').mockReturnValue(
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        })
+      );
+
+      renderAt(<ChatPanel />);
+      const box = screen.getByPlaceholderText('Enter a message');
+      await userEvent.type(box, 'gg');
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(box).toHaveValue('gg');
+      await act(async () => confirm());
+
+      expect(box).toHaveValue('');
+    });
+
     it('posts to the global room off a game route', async () => {
       const call = vi.spyOn(Meteor, 'callAsync').mockResolvedValue(undefined);
 

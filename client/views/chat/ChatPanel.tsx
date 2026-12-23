@@ -108,8 +108,11 @@ export function ChatPanel() {
     // Only spaces counts as empty; the server refuses it too.
     if (!draft.trim()) return;
 
-    addMessage({ gameId: roomId, message: draft }).then(
-      () => setDraft(''),
+    // The box stays editable while the message is on its way, so it is cleared only if it
+    // still holds what was sent: anything else is the next message, typed in the meantime.
+    const sent = draft;
+    addMessage({ gameId: roomId, message: sent }).then(
+      () => setDraft((current) => (current === sent ? '' : current)),
       (error) => modalAlert(error.reason)
     );
   }

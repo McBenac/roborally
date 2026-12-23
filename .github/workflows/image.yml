@@ -84,6 +84,28 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+
+      # The build below passes with or without a fallback after `npm ci`, as long as the
+      # lockfile is valid, and nothing builds from the compose files. Both are checked here.
+      - name: Lockfile-only installs, mongo off the network
+        run: |
+          set -euo pipefail
+          for file in Dockerfile Dockerfile.dev; do
+            if ! grep -qx 'RUN meteor npm ci' "$file"; then
+              echo "::error file=${file}::Install the app's dependencies with a bare 'RUN meteor npm ci'. A fallback to 'npm install' builds from an unlocked tree."
+              exit 1
+            fi
+          done
+          if ! docker compose -f docker-compose.yml config --format json | jq -e '.services.mongo.ports == null' > /dev/null; then
+            echo "::error file=docker-compose.yml::mongo must publish no ports: it has no authentication."
+            exit 1
+          fi
+          if ! docker compose -f docker-compose-dev.yml config --format json \
+            | jq -e '[.services.mongo.ports[]?.host_ip] | length > 0 and all(. == "127.0.0.1")' > /dev/null; then
+            echo "::error file=docker-compose-dev.yml::mongo may publish to 127.0.0.1 only."
+            exit 1
+          fi
+
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:

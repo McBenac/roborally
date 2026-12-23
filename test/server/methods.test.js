@@ -3466,6 +3466,126 @@ describe('playCards', () => {
   });
 });
 
+describe('card selection', () => {
+  const HAND = [10, 11, 12, 13, 14, 15, 16, 17, 18];
+
+  async function seatProgrammer(gameOverrides = {}, playerOverrides = {}, cards = {}) {
+    const user = await loginAs();
+    const game = await insertGame(gameOverrides);
+    const player = await insertPlayer(game._id, {
+      userId: user._id,
+      chosenCardsCnt: 2,
+      cards: [-2, -2, -1, -1, -1],
+      ...playerOverrides,
+    });
+    await insertCards(player._id, game._id, {
+      userId: user._id,
+      handCards: HAND,
+      chosenCards: [10, 11, -1, -1, -1],
+      ...cards,
+    });
+    return { game, player };
+  }
+
+  const cardsOf = (player) => Cards.findOneAsync({ playerId: player._id });
+
+  it('places a hand card in an open register', async () => {
+    const { game, player } = await seatProgrammer();
+
+    await call('selectCard', { gameId: game._id, card: 12, index: 2 });
+
+    expect((await cardsOf(player)).chosenCards).toEqual([10, 11, 12, -1, -1]);
+  });
+
+  // A stale tab, or a call from the console, used to rewrite the program after the submit
+  // had verified it, and the turn plays `chosenCards` as it stands.
+  it.each([
+    ['selectCard', { card: 12, index: 2 }],
+    ['deselectCard', { index: 1 }],
+    ['deselectAllCards', {}],
+  ])('refuses %s once the program is submitted', async (name, args) => {
+    const { game, player } = await seatProgrammer({}, { submitted: true });
+
+    await expect(call(name, { gameId: game._id, ...args })).rejects.toMatchObject({ error: 409 });
+
+    expect((await cardsOf(player)).chosenCards).toEqual([10, 11, -1, -1, -1]);
+    expect((await Players.findOneAsync(player._id)).chosenCardsCnt).toBe(2);
+  });
+
+  it.each([
+    ['selectCard', { card: 12, index: 2 }],
+    ['deselectCard', { index: 1 }],
+    ['deselectAllCards', {}],
+  ])('refuses %s outside the program phase', async (name, args) => {
+    const { game, player } = await seatProgrammer({ gamePhase: GameState.PHASE.PLAY });
+
+    await expect(call(name, { gameId: game._id, ...args })).rejects.toMatchObject({ error: 409 });
+
+    expect((await cardsOf(player)).chosenCards).toEqual([10, 11, -1, -1, -1]);
+  });
+
+  // A submit cut short between its card write and `submitted: true` leaves the register
+  // cards out of the hand. Taking one out of a register then would drop it from the game.
+  it.each([
+    ['selectCard', { card: 15, index: 0 }],
+    ['deselectCard', { index: 1 }],
+    ['deselectAllCards', {}],
+  ])('refuses %s on a program a submit has already verified', async (name, args) => {
+    const verified = { handCards: [15, 16, 17, 18], chosenCards: [10, 11, 12, 13, 14] };
+    const { game, player } = await seatProgrammer({}, { chosenCardsCnt: 5 }, verified);
+
+    await expect(call(name, { gameId: game._id, ...args })).rejects.toMatchObject({ error: 409 });
+
+    expect(await cardsOf(player)).toMatchObject(verified);
+  });
+
+  // Any number passed the schema, and the turn looks the id up in the deck: one past its
+  // end crashed the move.
+  it.each([
+    ['a card id past the end of the deck', 9999],
+    ['a deck card that is not in the hand', 40],
+  ])('refuses to place %s', async (_label, card) => {
+    const { game, player } = await seatProgrammer();
+
+    await expect(call('selectCard', { gameId: game._id, card, index: 2 })).rejects.toMatchObject({
+      error: 400,
+    });
+
+    expect((await cardsOf(player)).chosenCards).toEqual([10, 11, -1, -1, -1]);
+  });
+
+  it.each([
+    ['selectCard', { card: 12 }],
+    ['deselectCard', {}],
+  ])('refuses %s for a register that does not exist', async (name, args) => {
+    const { game, player } = await seatProgrammer();
+
+    for (const index of [-1, 1.5, 5]) {
+      await expect(call(name, { gameId: game._id, index, ...args })).rejects.toMatchObject({
+        error: 400,
+      });
+    }
+
+    expect((await cardsOf(player)).chosenCards).toEqual([10, 11, -1, -1, -1]);
+    expect((await Players.findOneAsync(player._id)).chosenCardsCnt).toBe(2);
+  });
+
+  // Damage locks the last registers: their cards stay for the next turn.
+  it('refuses to place a card in a register that damage has locked', async () => {
+    const { game, player } = await seatProgrammer(
+      {},
+      { damage: 5 },
+      { handCards: [10, 11, 12, 13], chosenCards: [10, -1, -1, -1, 40] }
+    );
+
+    await expect(
+      call('selectCard', { gameId: game._id, card: 11, index: 4 })
+    ).rejects.toMatchObject({ error: 400 });
+
+    expect((await cardsOf(player)).chosenCards).toEqual([10, -1, -1, -1, 40]);
+  });
+});
+
 describe('respawn selection', () => {
   const { CHOOSE_POSITION, CHOOSE_DIRECTION } = GameState.RESPAWN_PHASE;
   const SQUARES = [

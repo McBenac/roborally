@@ -116,7 +116,7 @@ export function AdminGameList({ loading, selectedId, onSelect }: AdminGameListPr
 
   return (
     <>
-      <h2 className="mt-0 text-3xl">Games</h2>
+      <h2 className="mt-0 text-[22px]">Games</h2>
       <hr className="star-well mt-3 mb-7" />
       <div className={TRACK} role="group" aria-label="Show games">
         {filters.map(({ value, label, count }) => (

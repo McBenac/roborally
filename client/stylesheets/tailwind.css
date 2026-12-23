@@ -19,7 +19,6 @@
     scrollbar-gutter: stable;
   }
   body {
-    overflow-x: scroll;
     /* The teal ground the panels sit on, and the white text on them. */
     background-color: var(--color-teal);
     color: #fff;
@@ -28,7 +27,7 @@
     color: var(--color-teal);
   }
   /* The display headings: Montserrat, uppercase, as they have been since the Bootstrap 3
-     era. Sizes are the components' business (`text-3xl`, `text-2xl`); Preflight leaves a
+     era. Sizes are the components' business (`text-[22px]` for a page's title, `text-lg` for a panel's); Preflight leaves a
      heading at the body size until a component says otherwise. */
   h1,
   h2,
@@ -70,14 +69,20 @@
     /* Heart red is this panel's own red, so the hearts take the dark red to show. */
     --color-heart: var(--color-countdown);
   }
-  /* The page under the 64px navbar, and its two-column grid. Centred text, as the old
+  /* The page under the 56px navbar, and its two-column grid. Centred text, as the old
      `header` was: every component was written inside that, and the ones that want left-aligned
      text (chat lines, the highscore lists) say so themselves. */
   .page {
-    max-width: 1248px;
+    width: 100%;
+    max-width: 1440px;
     margin: 0 auto;
-    padding: 112px 24px 0;
+    padding: 72px 24px 16px;
     text-align: center;
+  }
+  @media (width < 64rem) {
+    .page {
+      padding-inline: 16px;
+    }
   }
   .cols {
     display: grid;
@@ -90,10 +95,10 @@
     flex-direction: column;
     gap: 24px;
   }
-  /* The section divider, as it always looked: a 5px rule with the bottom half of a star
+  /* The section divider: a 2px rule with the bottom half of a star
      hanging under it. The original got that by accident — the star sat in the hr's content
      box and Chromium's `hr { overflow: hidden }` cut off the half above the line. Here the
-     star is clipped on purpose, so the rule stays 5px of layout and the line is unbroken.
+     star is clipped on purpose, so the rule stays 2px of layout and the line is unbroken.
      Call sites set the margins. */
   hr.star-well {
     position: relative;
@@ -101,9 +106,9 @@
     margin: 0.5em auto -0.5em;
     padding: 0;
     max-width: 250px;
-    height: 5px;
+    height: 2px;
     border: 0;
-    border-radius: 2px;
+    border-radius: 1px;
     background-color: rgba(255, 255, 255, 0.25);
     text-align: center;
   }
@@ -116,7 +121,7 @@
     clip-path: inset(50% 0 0 0);
     color: rgba(255, 255, 255, 0.25);
     font-family: sans-serif;
-    font-size: 28px;
+    font-size: 18px;
     line-height: 1;
   }
 }
@@ -208,10 +213,4 @@
       filter: none;
     }
   }
-
-  /* Bootstrap's old $grid-breakpoints, kept: 768px is Tailwind's own md already; lg and xl
-     are not. */
-  --breakpoint-md: 48rem;
-  --breakpoint-lg: 62rem;
-  --breakpoint-xl: 75rem;
 }

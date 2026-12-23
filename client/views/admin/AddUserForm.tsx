@@ -60,7 +60,7 @@ export function AddUserForm({ mailAvailable, onCreated, onCancel }: AddUserFormP
   return (
     <form className="text-left" onSubmit={onSubmit} aria-label="Add user">
       <h2 className="mt-0 mb-0 text-center">
-        <span className="block text-2xl">Add user</span>
+        <span className="block text-lg">Add user</span>
         <span className={KIND}>New user</span>
       </h2>
       <hr className="star-well mt-3 mb-7" />

@@ -68,9 +68,9 @@ test('a new player signs up, creates a game and plays a register', async ({ page
       'font-family',
       /^Montserrat/
     );
-    // @layer components: the panel, and the star divider's 5px rule beating Preflight's `hr`.
+    // @layer components: the panel, and the star divider's 2px rule beating Preflight's `hr`.
     await expect(page.locator('.panel').first()).toHaveCSS('background-color', 'rgb(44, 62, 80)');
-    await expect(page.locator('hr.star-well').first()).toHaveCSS('height', '5px');
+    await expect(page.locator('hr.star-well').first()).toHaveCSS('height', '2px');
     // @layer utilities: the accounts item's link is a 40px row like Games and Ranking.
     await expect(page.locator('#login-buttons a')).toHaveCSS('height', '40px');
   });

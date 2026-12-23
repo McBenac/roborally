@@ -46,7 +46,7 @@ export function SelectedBoard() {
 
   return (
     <>
-      <h3 className="mt-0 mb-0 text-2xl">Board</h3>
+      <h3 className="mt-0 mb-0 text-lg">Board</h3>
       {board && <p className={BOARD_TITLE}>{board.title}</p>}
       <hr className="star-well mt-3 mb-7" />
       {/* clear: both, because the panel above it ends in floated captions of its own. As

@@ -52,7 +52,7 @@ export function UserList({ adminIds, loading, selectedId, onSelect, onAdd }: Use
 
   return (
     <>
-      <h2 className="mt-0 text-3xl">Users</h2>
+      <h2 className="mt-0 text-[22px]">Users</h2>
       <hr className="star-well mt-3 mb-7" />
       <div className="mb-4 flex gap-3">
         <input

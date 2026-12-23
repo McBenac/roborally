@@ -75,7 +75,7 @@ export function BoardSelect() {
 
   return (
     <>
-      <h3 className="mt-0 text-3xl">Select board</h3>
+      <h3 className="mt-0 text-[22px]">Select board</h3>
       <hr className="star-well mt-3 mb-7" />
       <div role="tablist" aria-label="Course categories" className={TABLIST}>
         {tabs.map((tab, index) => (

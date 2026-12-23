@@ -342,7 +342,7 @@ export function CardPanel({ seatsLoaded = true }: CardPanelProps) {
   return (
     <div data-countdown={countdown}>
       <div className="flex items-center justify-center gap-3">
-        <h3 className="mt-0 mb-0 text-2xl">{phaseLabel(game, player, userId)}</h3>
+        <h3 className="mt-0 mb-0 text-lg">{phaseLabel(game, player, userId)}</h3>
         {!isNonPlayer && timeLeft > 0 && (
           <span className={`${TIMER_PILL} ${timerPill}`} aria-label={`${timeLeft} seconds left`}>
             {timeLeft}

@@ -66,7 +66,7 @@ export function GameList() {
   return (
     <>
       <div>
-        <h2 className="mt-0 text-3xl">Open games</h2>
+        <h2 className="mt-0 text-[22px]">Open games</h2>
         <hr className="star-well mt-3 mb-7" />
         {openGames.length > 0 ? (
           <GameRows
@@ -83,7 +83,7 @@ export function GameList() {
         )}
       </div>
       <div className="mt-10">
-        <h3 className="mt-0 text-2xl">Active games</h3>
+        <h3 className="mt-0 text-lg">Active games</h3>
         <hr className="star-well mt-3 mb-7" />
         {activeGames.length > 0 ? (
           <GameRows
@@ -100,7 +100,7 @@ export function GameList() {
         )}
       </div>
       <div className="mt-10">
-        <h3 className="mt-0 text-2xl">Finished games</h3>
+        <h3 className="mt-0 text-lg">Finished games</h3>
         <hr className="star-well mt-3 mb-7" />
         <GameRows
           games={endedGames}

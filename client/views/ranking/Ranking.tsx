@@ -138,7 +138,7 @@ export function Ranking() {
 
   return (
     <>
-      <h2 className="mt-0 text-3xl">Ranking</h2>
+      <h2 className="mt-0 text-[22px]">Ranking</h2>
       <hr className="star-well mt-3 mb-7" />
       <div role="tablist" aria-label="Ranking lists" className={TABLIST}>
         {LISTS.map((item, index) => (

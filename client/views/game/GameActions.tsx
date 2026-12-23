@@ -105,7 +105,7 @@ export function GameActions() {
         <span className="mt-1 block text-xs font-semibold tracking-[.08em] text-muted uppercase">
           Game owner
         </span>
-        <UserName className="block text-2xl" userId={game.userId} name={game.author} />
+        <UserName className="block text-lg" userId={game.userId} name={game.author} />
       </h2>
       <hr className="star-well mt-3 mb-7" />
       <div className="space-y-3">

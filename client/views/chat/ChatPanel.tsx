@@ -152,7 +152,7 @@ export function ChatPanel() {
   return (
     <>
       <div className="chat">
-        <h3 className="mt-0 text-2xl">Chat</h3>
+        <h3 className="mt-0 text-lg">Chat</h3>
         <hr className="star-well mt-3 mb-7" />
         <div ref={scroller} className="messages rounded-control bg-raised text-sm leading-[1.45]">
           <ChatLines lines={loading ? [] : messages} viewerId={userId} />

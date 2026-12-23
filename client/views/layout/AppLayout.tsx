@@ -31,8 +31,8 @@ function Navbar({ signedIn }: { signedIn: boolean }) {
   const admin = useIsAdmin();
 
   return (
-    <nav className="absolute top-0 right-0 left-0 z-10 h-16 bg-navy shadow-[0_4px_6px_-1px_rgba(0,0,0,.1)]">
-      <div className="mx-auto flex h-full max-w-[1248px] items-center justify-between px-6">
+    <nav className="absolute top-0 right-0 left-0 z-10 h-14 bg-navy shadow-[0_4px_6px_-1px_rgba(0,0,0,.1)]">
+      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-4 lg:px-6">
         <NavLink
           to={paths.gameList()}
           className="font-display text-xl font-bold tracking-[.02em] text-white uppercase no-underline hover:text-white"
@@ -89,11 +89,11 @@ function Landing() {
           program a sequence of movement cards to race their malfunctioning robots through a
           hazardous, obstacle-filled factory floor.
         </p>
-        <h3 className="mt-14 mb-0 text-2xl">Version</h3>
+        <h3 className="mt-14 mb-0 text-lg">Version</h3>
         <hr className={STAR} />
         <p className="mt-0 mb-0 text-base">{version}</p>
         {hash && <p className="mt-1 mb-0 font-mono text-[13px] text-muted">{hash}</p>}
-        <h3 className="mt-14 mb-0 text-2xl">Source</h3>
+        <h3 className="mt-14 mb-0 text-lg">Source</h3>
         <hr className={STAR} />
         <p className="mt-0 mb-5 text-base text-muted">
           Based on original <a href="https://github.com/marcelpanse/roborally">work</a> by Marcel
@@ -119,8 +119,8 @@ function Landing() {
 
 function Footer() {
   return (
-    <footer className="mt-16 bg-navy-deep px-6 py-5">
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4">
+    <footer className="mt-auto bg-navy-deep px-4 lg:px-6">
+      <div className="mx-auto flex min-h-10 max-w-[1392px] items-center justify-between gap-4 py-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <UsersPill />
         </div>
@@ -147,7 +147,7 @@ export function AppLayout() {
 
   return (
     // The page is laid out for 768px and up, as the viewport meta in client/main.html says.
-    <div className="w-full min-w-[768px]">
+    <div className="flex min-h-dvh w-full min-w-[768px] flex-col">
       <Navbar signedIn={signedIn} />
       {signedIn || !known ? (
         <main className="page">

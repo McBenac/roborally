@@ -141,7 +141,7 @@ export function AdminGameDetail({ game, onDeleted }: AdminGameDetailProps) {
   return (
     <div className="text-left">
       <h2 className="mt-0 mb-0 text-center">
-        <span className="block truncate text-2xl">{game.name}</span>
+        <span className="block truncate text-lg">{game.name}</span>
         <span className={KIND}>Game</span>
       </h2>
       <hr className="star-well mt-3 mb-2" />

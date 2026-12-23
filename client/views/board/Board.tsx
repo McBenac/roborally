@@ -566,7 +566,7 @@ export function Board() {
         // a finished game can still be looked at, as the template had it. The card panel's
         // heading already says "Game over".
         <div className={WINNER_BAR} style={{ width: `${boardWidth}px` }}>
-          <h3 className="m-0 min-w-0 flex-1 text-2xl leading-tight">
+          <h3 className="m-0 min-w-0 flex-1 text-lg leading-tight">
             <UserName userId={game.winnerUserId} name={game.winner ?? ''} /> has won the game!
           </h3>
           <FitButton fit={fit} onToggle={toggleFit} />

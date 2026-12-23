@@ -37,8 +37,9 @@ const MISSING_CARD =
 // The strip is a container: from 800px of it the chips read their longer labels, and under
 // 440px the letters and the gaps shrink, so the row never wraps.
 const CHIP =
-  'relative flex h-[30px] items-center justify-center rounded-card text-[10px] font-semibold tracking-[.02em] whitespace-nowrap uppercase @min-[440px]:text-xs @min-[440px]:tracking-[.04em]';
-const REGISTER_CHIP = 'min-w-[21px] flex-none @min-[440px]:min-w-[30px] @min-[440px]:px-2';
+  'relative flex h-[30px] items-center justify-center rounded-card text-[10px] font-semibold tracking-[.02em] whitespace-nowrap uppercase @min-[440px]:text-xs @min-[440px]:tracking-[.04em] max-md:text-[11px]';
+const REGISTER_CHIP =
+  'min-w-[21px] flex-none max-md:min-w-7 @min-[440px]:min-w-[30px] @min-[440px]:px-2';
 const PHASE_CHIP = 'min-w-0 flex-auto';
 const NARROW_LABEL = '@min-[800px]:hidden';
 const WIDE_LABEL = 'hidden @min-[800px]:inline';
@@ -50,14 +51,14 @@ const CHIP_ACTIVE = 'bg-teal text-navy-deep';
 const CHIP_DONE = 'bg-[#357c35] text-white';
 const CHIP_ROW = 'm-0 flex list-none gap-[3px] p-0 @min-[440px]:gap-1';
 const STRIP_BOX =
-  '@container mx-auto mb-2 flex h-10 min-w-[min(380px,100%)] items-center rounded-control bg-navy-deep p-[5px]';
+  '@container mx-auto mb-2 flex h-10 min-w-[min(380px,100%)] max-md:min-w-0 items-center rounded-control bg-navy-deep p-[5px]';
 const STRIP = `announce-bar ${STRIP_BOX}`;
 // Sized from the strip so a long name fits on the one line; twenty wide capitals end in dots.
 const WINNER =
   'm-0 min-w-0 flex-1 truncate text-center text-[length:min(18px,3.2cqi)] leading-tight';
 // The margins are the gap between the registers and the phases.
 const FIT_BUTTON =
-  'ml-1.5 flex w-8 shrink-0 [@media(height<600px)]:hidden cursor-pointer items-center justify-center self-stretch rounded-card border border-white/22 bg-transparent p-0 @min-[440px]:ml-2.5 @min-[440px]:w-9 text-white/78 hover:border-white/40 hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'ml-1.5 flex w-8 shrink-0 max-md:hidden [@media(height<600px)]:hidden cursor-pointer items-center justify-center self-stretch rounded-card border border-white/22 bg-transparent p-0 @min-[440px]:ml-2.5 @min-[440px]:w-9 text-white/78 hover:border-white/40 hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 
 /** The tile size before the board has been measured, and when there is nothing to measure. */
 const DEFAULT_TILE_SIZE = 50;

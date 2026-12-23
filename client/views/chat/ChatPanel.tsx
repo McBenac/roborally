@@ -27,7 +27,7 @@ const SEND =
 // a flex column's auto side margins would shrink the empty rule to nothing but its star.
 const CLOSED = 'mt-4 flex h-12 flex-col justify-center';
 const GHOST =
-  'inline-flex h-10 cursor-pointer items-center justify-center rounded-control border border-white/22 bg-transparent px-4 text-sm font-semibold text-white hover:border-white/40 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-white/22 disabled:hover:bg-transparent';
+  'inline-flex h-10 max-md:h-11 cursor-pointer items-center justify-center rounded-control border border-white/22 bg-transparent px-4 text-sm font-semibold text-white hover:border-white/40 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-white/22 disabled:hover:bg-transparent';
 
 // Whether the time `at` has come, rendering again once when it does.
 function useReached(at: number | undefined) {

@@ -179,10 +179,16 @@
     pointer-events: none;
   }
 
-  /* Too short to show a whole board at a size worth playing on, so it fits the width. */
-  @media (height < 600px) {
+  /* Too short to show a whole board at a size worth playing on, so it fits the width. A phone
+     fits the width too, with 6px at each side and nothing beside it. */
+  @media (height < 600px) or (width < 48rem) {
     .board-space {
       height: 0;
+    }
+  }
+  @media (width < 48rem) {
+    .board-space {
+      width: calc(100% - 12px);
     }
   }
 

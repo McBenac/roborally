@@ -14,7 +14,7 @@ import { UsersPill } from '../users/UsersPill.tsx';
 import { Modal } from './Modal.tsx';
 
 const NAV_LINK =
-  'inline-flex h-10 items-center rounded-control px-3 font-display text-sm font-bold tracking-[.08em] uppercase no-underline hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'inline-flex h-10 items-center rounded-control px-3 font-display text-sm font-bold tracking-[.08em] uppercase no-underline hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal max-md:px-1.5 max-md:text-xs max-md:tracking-[.04em]';
 const NAV_IDLE = 'text-white/55';
 const NAV_CURRENT = 'text-teal';
 const BTN_LG =
@@ -31,15 +31,15 @@ function Navbar({ signedIn }: { signedIn: boolean }) {
   const admin = useIsAdmin();
 
   return (
-    <nav className="absolute top-0 right-0 left-0 z-10 h-14 bg-navy shadow-[0_4px_6px_-1px_rgba(0,0,0,.1)]">
-      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-4 lg:px-6">
+    <nav className="absolute top-0 right-0 left-0 z-10 h-14 bg-navy max-md:h-11 shadow-[0_4px_6px_-1px_rgba(0,0,0,.1)]">
+      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-4 max-md:px-3 lg:px-6">
         <NavLink
           to={paths.gameList()}
-          className="font-display text-xl font-bold tracking-[.02em] text-white uppercase no-underline hover:text-white"
+          className="font-display text-xl font-bold tracking-[.02em] text-white uppercase no-underline hover:text-white max-md:mr-2 max-md:text-base"
         >
           RoboRally
         </NavLink>
-        <ul className="m-0 flex list-none items-center gap-1 p-0 font-display font-bold tracking-[.08em] uppercase">
+        <ul className="m-0 flex min-w-0 list-none items-center gap-1 p-0 max-md:gap-0 font-display font-bold tracking-[.08em] uppercase">
           {signedIn && (
             <>
               <li>
@@ -63,7 +63,7 @@ function Navbar({ signedIn }: { signedIn: boolean }) {
           )}
           {/* `login-buttons` is contract: the browser journey keys on it. Relative, so the
               accounts panel hangs off this item's right edge. */}
-          <li id="login-buttons" className="relative">
+          <li id="login-buttons" className="relative min-w-0">
             <AccountsMenu />
           </li>
         </ul>
@@ -146,8 +146,7 @@ export function AppLayout() {
   const known = useRouteName() !== undefined;
 
   return (
-    // The page is laid out for 768px and up, as the viewport meta in client/main.html says.
-    <div className="flex min-h-dvh w-full min-w-[768px] flex-col">
+    <div className="flex min-h-dvh w-full flex-col">
       <Navbar signedIn={signedIn} />
       {signedIn || !known ? (
         <main className="page">

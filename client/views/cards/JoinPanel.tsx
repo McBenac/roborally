@@ -22,7 +22,7 @@ const EYEBROW_APPROVED = 'text-xs leading-none font-semibold tracking-[.08em] te
 const BTN =
   'inline-flex items-center justify-center rounded-control px-4 font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const ASK_SIZE = 'h-12 w-full text-base';
-const GHOST_SIZE = 'h-10 text-sm';
+const GHOST_SIZE = 'h-10 text-sm max-md:h-11';
 const PRIMARY =
   'cursor-pointer border-0 bg-brand text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)]';
 const PRIMARY_OFF = 'cursor-not-allowed border-0 bg-brand text-white opacity-45';

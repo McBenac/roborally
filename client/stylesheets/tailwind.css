@@ -174,6 +174,49 @@
     flex-direction: column;
     gap: 24px;
   }
+  /* A phone: one column under the 44px navbar. The board page goes edge to edge, one plain
+     scroll: strip, board, the reader's own robot, the other robots, the chat. */
+  @media (width < 48rem) {
+    .page {
+      padding: 56px 12px 12px;
+    }
+    .page:has(.board-page) {
+      padding: 44px 0 0;
+    }
+    .cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .board-page {
+      --own-card: min(60px, 15vw);
+      --robot-card: min(52px, 13vw);
+      display: block;
+    }
+    .board-page .panel {
+      border-width: 0 0 1px;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .board-page > .panel {
+      min-width: 0;
+      padding: 6px 0 0;
+      border-bottom: 3px solid var(--color-teal);
+    }
+    .board-page > .right-panel {
+      position: static;
+      width: auto;
+      max-height: none;
+      margin: 0;
+      padding: 0;
+      gap: 0;
+      overflow: visible;
+    }
+    .board-page .right-scroll {
+      gap: 0;
+      min-height: 0;
+      overflow: visible;
+      border-radius: 0;
+    }
+  }
   /* The section divider: a 2px rule with the bottom half of a star
      hanging under it. The original got that by accident — the star sat in the hr's content
      box and Chromium's `hr { overflow: hidden }` cut off the half above the line. Here the

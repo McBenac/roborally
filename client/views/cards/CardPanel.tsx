@@ -49,7 +49,7 @@ import { OptionCards, PlayerHeader, PlayerStatus } from './PlayerStatus.tsx';
 // what the widest pair fits in: the power button's verb and symbol plus "Play cards"
 // measures 17.1em of text, icon and em-based padding.
 const BTN =
-  'inline-flex h-10 items-center justify-center gap-[0.45em] rounded-control px-[0.9em] text-[length:min(0.875rem,5.8cqi)] font-semibold whitespace-nowrap no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'inline-flex h-10 max-md:h-11 items-center justify-center gap-[0.45em] rounded-control px-[0.9em] text-[length:min(0.875rem,5.8cqi)] font-semibold whitespace-nowrap no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 // Sized in `em` so the symbol shrinks with the verb beside it.
 const BTN_ICON = 'size-[1.15em] shrink-0';
 // Each variant carries the whole of its own cursor and colour, so no two utilities for

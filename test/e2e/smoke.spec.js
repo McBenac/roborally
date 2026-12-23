@@ -206,6 +206,20 @@ test('a new player signs up, creates a game and plays a register', async ({ page
     expect(result?.reason).toMatch(/Name/);
   });
 
+  await test.step('the board page fits a phone', async () => {
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The tile is the window's width in twelfths, so this also waits for the new layout.
+    await expect(page.locator('#board')).toHaveCSS('--tile-size', '31px');
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(wide).toBe(0);
+    await expect(page.getByRole('button', { name: /Fit board/ })).toBeHidden();
+    await page.setViewportSize(desktop);
+    await expect(page.getByRole('button', { name: /Fit board/ })).toBeVisible();
+  });
+
   await test.step('program five cards', async () => {
     // A full hand: nine cards, none damaged yet. Waiting for it here keeps the loop below
     // from clicking before the `cards` subscription has delivered the deal.

@@ -179,6 +179,16 @@ describe('addLaser', () => {
     expect(board.getTile(1, 0).hasWall(GameLogic.RIGHT)).toBeFalsy();
   });
 
+  it('records the laser for the laser phase: first square, direction, length, strength', () => {
+    const board = freshBoard();
+    board.addLaser(0, 0, 'r', 3, 1);
+    board.addDoubleLaser(2, 1, 'd', 2);
+    expect(board.lasers).toEqual([
+      { x: 0, y: 0, direction: GameLogic.RIGHT, length: 3, strength: 1 },
+      { x: 2, y: 1, direction: GameLogic.DOWN, length: 2, strength: 2 },
+    ]);
+  });
+
   it('addDoubleLaser is addLaser with strength 2', () => {
     const board = freshBoard();
     board.addDoubleLaser(0, 0, 'd', 2);

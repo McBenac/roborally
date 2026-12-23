@@ -641,8 +641,7 @@ describe('executePushers', () => {
 describe('executeLasers', () => {
   it('applies floor-laser damage to a robot standing on a damaging tile', async () => {
     const board = stubBoard();
-    board.getTile(1, 1).damage = 1;
-    void board;
+    board.addLaser(1, 1, 'd', 1);
     const game = await insertGame();
     const player = await insertPlayer(game._id, { position: { x: 1, y: 1 }, damage: 0 });
 
@@ -721,7 +720,7 @@ describe('executeLasers', () => {
   // one point left takes one of a double laser's two and the robot takes the other.
   it('an ablative coat with one point left lets the rest of a double laser through', async () => {
     const board = stubBoard();
-    board.getTile(1, 1).damage = 2;
+    board.addDoubleLaser(1, 1, 'd', 1);
     const game = await insertGame();
     await insertDeck(game._id);
     const player = await insertPlayer(game._id, {
@@ -762,6 +761,62 @@ describe('executeLasers', () => {
     expect(doc.optionCards).toEqual({});
     expect(doc.ablativeCoat).toBeNull();
     vi.useRealTimers();
+  });
+});
+
+// A board laser is traced from its first square and stops at the first wall or robot.
+describe('executeLasers: board lasers', () => {
+  const fire = async (gameId) => {
+    await GameLogic.executeLasers(await Players.find({ gameId }).fetchAsync());
+  };
+
+  it('a board laser hits only the first robot in its beam', async () => {
+    const board = stubBoard();
+    board.addDoubleLaser(1, 1, 'd', 3);
+    const game = await insertGame();
+    const first = await insertPlayer(game._id, {
+      position: { x: 1, y: 1 },
+      direction: GameLogic.LEFT,
+    });
+    const second = await insertPlayer(game._id, {
+      position: { x: 1, y: 2 },
+      direction: GameLogic.LEFT,
+    });
+
+    await fire(game._id);
+
+    expect((await Players.findOneAsync(first._id)).damage).toBe(2);
+    expect((await Players.findOneAsync(second._id)).damage).toBe(0);
+  });
+
+  it('a wall across a board laser keeps the robot behind it out of the beam', async () => {
+    const board = stubBoard();
+    board.addLaser(1, 0, 'd', 3);
+    board.getTile(1, 1).addWall(GameLogic.DOWN);
+    const game = await insertGame();
+    const behind = await insertPlayer(game._id, {
+      position: { x: 1, y: 2 },
+      direction: GameLogic.LEFT,
+    });
+
+    await fire(game._id);
+
+    expect((await Players.findOneAsync(behind._id)).damage).toBe(0);
+  });
+
+  it('two board lasers crossing on a robot both hit it', async () => {
+    const board = stubBoard();
+    board.addLaser(0, 2, 'r', 3);
+    board.addLaser(1, 0, 'd', 3);
+    const game = await insertGame();
+    const crossed = await insertPlayer(game._id, {
+      position: { x: 1, y: 2 },
+      direction: GameLogic.UP,
+    });
+
+    await fire(game._id);
+
+    expect((await Players.findOneAsync(crossed._id)).damage).toBe(2);
   });
 });
 

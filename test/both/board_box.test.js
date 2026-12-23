@@ -125,6 +125,28 @@ describe('BoardBox catalog', () => {
     }
   });
 
+  // The laser phase traces each board laser from where it is recorded; the tiles draw it.
+  // On every board the two must light the same squares, beam for beam, or a robot would be
+  // hit where no beam is drawn (or the other way round).
+  it('records every board laser where its beam is drawn, and no wall cuts a beam short', () => {
+    for (const name of groupNames()) {
+      const board = BoardBox.boards[name]();
+      const traced = new Set();
+      for (const laser of board.lasers) {
+        const path = board.laserPath(laser, () => false);
+        expect(path, `laser at ${laser.x},${laser.y} on "${name}"`).toHaveLength(laser.length);
+        for (const square of path) traced.add(`${square.x},${square.y}`);
+      }
+      const drawn = new Set();
+      for (let y = 0; y < board.height; y++) {
+        for (let x = 0; x < board.width; x++) {
+          if (board.getTile(x, y).damage > 0) drawn.add(`${x},${y}`);
+        }
+      }
+      expect([...traced].sort(), `lasers on "${name}"`).toEqual([...drawn].sort());
+    }
+  });
+
   it('caches board instances: repeat lookups by name return the same object', () => {
     expect(BoardBox.getBoard('default')).toBe(BoardBox.getBoard('default'));
   });

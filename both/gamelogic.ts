@@ -170,10 +170,11 @@ async function executePushers(players: Player[]) {
 async function executeLasers(players: Player[]) {
   let victims: Player[] = [];
   const game = players.length > 0 ? await players[0].gameAsync() : null;
+  const boardHits = await boardLaserHitsAsync(players);
   for (const player of players) {
-    const tile = await player.tileAsync();
-    if (tile.damage > 0) {
-      await player.addDamageAsync(tile.damage);
+    const damage = boardHits.get(player._id) ?? 0;
+    if (damage > 0) {
+      await player.addDamageAsync(damage);
       await player.chatAsync(`was hit by a laser, total damage: ${player.damage}`);
       await checkRespawnsAndUpdateDb(player);
     }
@@ -203,6 +204,22 @@ async function executeLasers(players: Player[]) {
     await victim.addDamageAsync(1);
     await checkRespawnsAndUpdateDb(victim);
   }
+}
+
+// The points each robot takes from the board lasers, by player id. A beam is traced from
+// its first square and stops at the first wall or robot, so the robot nearest the source
+// shields the ones behind it; two beams crossing on a robot both count.
+async function boardLaserHitsAsync(players: Player[]) {
+  const hits = new Map<string, number>();
+  if (players.length === 0) return hits;
+  const board = await players[0].boardAsync();
+  for (const laser of board.lasers) {
+    const path = board.laserPath(laser, (x, y) => isPlayerOnTile(players, x, y) !== null);
+    const last = path[path.length - 1];
+    const victim = last && isPlayerOnTile(players, last.x, last.y);
+    if (victim) hits.set(victim._id, (hits.get(victim._id) ?? 0) + laser.strength);
+  }
+  return hits;
 }
 
 async function executeRepairs(players: Player[]) {

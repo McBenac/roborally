@@ -83,12 +83,28 @@ function toTitleCase(str: string) {
     .replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase());
 }
 
+/**
+ * A board laser as fired: its first square, the way it points and how many squares it can
+ * reach, in board coordinates (an area's rotation and offset already applied).
+ */
+export interface BoardLaser {
+  x: number;
+  y: number;
+  direction: number;
+  length: number;
+  strength: number;
+}
+
 export class Board {
   name: string;
   title: string;
   tiles: Tile[][];
   startpoints: { x: number; y: number; direction: number }[];
   checkpoints: { x: number; y: number; number: number }[];
+  // Every board laser, for the laser phase to trace. The tiles' `damage` and laser items
+  // draw and describe the beam; a hit is worked out from here, so the first robot in the
+  // beam shields the ones behind it.
+  lasers: BoardLaser[];
   min_player: number;
   max_player: number;
   height: number;
@@ -114,6 +130,7 @@ export class Board {
     this.tiles = create2DArray(height);
     this.startpoints = [];
     this.checkpoints = [];
+    this.lasers = [];
     this.min_player = min_player;
     this.max_player = max_player;
     this.height = height;
@@ -390,6 +407,7 @@ export class Board {
 
   addLaser(x: number, y: number, direction: string, length: number, strength = 1) {
     const dir = this.absolute_dir(direction);
+    this.lasers.push({ x: this.col(x, y), y: this.row(x, y), direction: dir, length, strength });
 
     for (let i = 1; i <= length; i++) {
       const tile = this.tile(x, y);
@@ -405,6 +423,22 @@ export class Board {
       y = nextY(y, direction);
       x = nextX(x, direction);
     }
+  }
+
+  // The squares a board laser lights, from its first square on, up to the first wall or
+  // robot (`blocked`). The square that stops it is the last one listed.
+  laserPath(laser: BoardLaser, blocked: (x: number, y: number) => boolean) {
+    const step = Board.to_step(laser.direction);
+    const path: { x: number; y: number }[] = [];
+    let { x, y } = laser;
+    for (let i = 0; i < laser.length && this.onBoard(x, y); i++) {
+      if (i > 0 && !this.canMove(x - step.x, y - step.y, laser.direction)) break;
+      path.push({ x, y });
+      if (blocked(x, y)) break;
+      x += step.x;
+      y += step.y;
+    }
+    return path;
   }
 
   addStart(x: number, y: number, direction: string) {

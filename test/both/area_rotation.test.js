@@ -115,6 +115,26 @@ describe.each([0, 90, 180, 270])('Area.course.test placed at orientation %i', (o
     expect(board.getTile(start.x, start.y).hasWall(oppositeOfExpectedDir)).toBe(true);
     expect(board.getTile(end.x, end.y).hasWall(expectedDir)).toBe(true);
   });
+
+  it('records each laser for the laser phase at its rotated first square and direction', () => {
+    const board = boardWithTestArea(orientation);
+    const single = rotate(1, 2, orientation); // addLaser(1, 2, 'd', 2)
+    const double = rotate(0, 1, orientation); // addDoubleLaser(0, 1, 'r', 1)
+    expect(board.lasers).toEqual([
+      {
+        ...single,
+        direction: (GameLogic.DOWN + orientation / 90) % 4,
+        length: 2,
+        strength: 1,
+      },
+      {
+        ...double,
+        direction: (GameLogic.RIGHT + orientation / 90) % 4,
+        length: 1,
+        strength: 2,
+      },
+    ]);
+  });
 });
 
 describe('Area rotation applied to a full catalog board', () => {

@@ -1,6 +1,10 @@
 // The indexes the app relies on, made from `Meteor.startup` in server/main.ts on every boot.
 // Making an index that is already there does nothing.
 import { Cards } from '../collections/cards.ts';
+import { Chat } from '../collections/chat.ts';
+import { Decks } from '../collections/deck.ts';
+import { Games } from '../collections/games.ts';
+import { JoinRequests } from '../collections/joinRequests.ts';
 import { Players } from '../collections/players.ts';
 
 export async function ensureIndexesAsync() {
@@ -27,5 +31,28 @@ export async function ensureIndexesAsync() {
       `Unique index on cards (playerId) not created: ${(error as Error).message}. ` +
         'Remove the second cards row of each seat that has two and restart.'
     );
+  }
+  // The rest only make reads faster: a seat's hand and the deck, read many times in every
+  // register of the turn chain; a game's join requests; a room's newest chat lines (the
+  // `chat` publication); the last games to finish (`games`); and the started games the cron
+  // sweeps read every minute. One that cannot be made costs speed, not correctness, so the
+  // server starts without it and says so.
+  type Keys = Record<string, 1 | -1>;
+  const plain: [string, { createIndexAsync(keys: Keys): Promise<void> }, Keys][] = [
+    ['cards', Cards, { gameId: 1, userId: 1 }],
+    ['deck', Decks, { gameId: 1 }],
+    ['joinRequests', JoinRequests, { gameId: 1 }],
+    ['chat', Chat, { gameId: 1, submitted: -1 }],
+    ['games', Games, { stopped: -1 }],
+    ['games', Games, { started: 1, gamePhase: 1 }],
+  ];
+  for (const [name, collection, keys] of plain) {
+    try {
+      await collection.createIndexAsync(keys);
+    } catch (error) {
+      console.warn(
+        `Index on ${name} ${JSON.stringify(keys)} not created: ${(error as Error).message}.`
+      );
+    }
   }
 }

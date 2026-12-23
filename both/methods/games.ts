@@ -12,7 +12,7 @@ import { checkArgsWith, schemas } from '../schemas/methods.ts';
 import { freeSeats, openSeats, seatLimit } from '../seats.ts';
 import { Cards } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
-import { Decks } from '../../collections/deck.ts';
+import { changeDeckCardsAsync } from '../../collections/deck.ts';
 import { Games, type Game } from '../../collections/games.ts';
 import {
   JOIN_REQUEST_STATUS,
@@ -193,20 +193,17 @@ export async function removePlayerAsync(
       // The claim on this player: of two removals that read the hand (a leave beside the
       // owner's X), only the one whose remove took the row goes on.
       if ((await Cards.removeAsync(playerCards._id)) === 0) return;
-      const deck = await Decks.findOneAsync({ gameId });
-      if (deck) {
-        // Each card once: a card placed in a register stays in the hand until the submit,
-        // and a locked register holds one the hand does not. EMPTY slots are no cards.
-        const held = new Set(
-          [...playerCards.handCards, ...playerCards.chosenCards].filter((c) => c >= 0)
-        );
-        deck.cards.push(...held);
-        await deck.saveAsync();
-      }
+      // Each card once: a card placed in a register stays in the hand until the submit,
+      // and a locked register holds one the hand does not. EMPTY slots are no cards.
+      const held = new Set(
+        [...playerCards.handCards, ...playerCards.chosenCards].filter((c) => c >= 0)
+      );
+      // Beside a deal for another player, which must not write the deck back without these.
+      await changeDeckCardsAsync(gameId, (cards) => cards.push(...held));
     }
     // Held option cards go to the discard pile the same way, announced per card.
-    // Each discard re-reads the deck doc, so this must stay after the whole-doc
-    // deck update above or that write would clobber the discards.
+    // Each discard re-reads the deck doc and writes the option piles alone, and the
+    // write above sets `cards` alone, so neither can clobber the other.
     for (const name of Object.keys(player.optionCards ?? {})) {
       await player.discardOptionCardAsync(name);
     }

@@ -134,6 +134,8 @@ export const togglePowerDown = createMethod({
     // choice is made blind. Powering up is what earns this turn's cards.
     const wasPoweredDown = player.isPoweredDown();
     const powerState = await player.togglePowerDownAsync();
+    // Another tab of this player changed it first, and dealt if that was the power-up.
+    if (powerState === null) return (await Players.findOneAsync(player._id))?.powerState;
     if (wasPoweredDown && powerState === GameLogic.ON) {
       await CardLogic.dealCardsAsync(game, player);
     }

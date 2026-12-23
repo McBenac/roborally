@@ -148,20 +148,30 @@ export class Player {
     if (debug_info !== undefined) msg += ` ${debug_info}`;
     console.log(msg);
   }
+  // The new state, or null when the robot's state had changed since this player was read:
+  // two tabs toggling at once both read the same state, and only one of them may move it,
+  // or a robot powered up twice is dealt twice.
   async togglePowerDownAsync() {
-    switch (this.powerState) {
+    const from = this.powerState;
+    let to = from;
+    switch (from) {
       case GameLogic.DOWN:
-        this.powerState = GameLogic.ON;
+        to = GameLogic.ON;
         break;
       case GameLogic.ON:
-        this.powerState = GameLogic.DOWN;
+        to = GameLogic.DOWN;
         break;
       case GameLogic.OFF:
-        this.powerState = GameLogic.ON;
+        to = GameLogic.ON;
         break;
     }
+    const modified = await Players.updateAsync(
+      { _id: this._id, powerState: from },
+      { $set: { powerState: to } }
+    );
+    if (modified === 0) return null;
+    this.powerState = to;
     console.log(`new power state ${this.powerState}`);
-    await Players.updateAsync(this._id, { $set: { powerState: this.powerState } });
     return this.powerState;
   }
   isPoweredDown() {

@@ -32,9 +32,10 @@ const EXPECTED = {
     optional: ['userId', 'author'],
   },
   Decks: {
-    // `newDeck` writes all four; every write after that is the whole document going back.
+    // `newDeck` writes all four; every write after that is the whole document going back,
+    // or `cards` alone. Both move `version`, which a deck from before it lacks.
     required: ['_id', 'gameId', 'cards', 'optionCards', 'discardedOptionCards'],
-    optional: [],
+    optional: ['version'],
   },
   Games: {
     // Exactly what `createGame` inserts, plus `_id`.

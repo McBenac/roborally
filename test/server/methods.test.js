@@ -477,6 +477,41 @@ describe('leaveGame', () => {
     expect(await Players.find({ gameId, userId: user._id }).countAsync()).toBe(0);
   });
 
+  // Another player powers up while this one leaves: the deal has read the deck when the
+  // leave puts its cards back, and neither write may undo the other.
+  it('returns the cards of a leave beside a deal, and the deal still takes its own', async () => {
+    const user = await loginAs();
+    const game = await insertGame({ gamePhase: GameState.PHASE.PROGRAM });
+    const leaver = await insertPlayer(game._id, { userId: user._id, name: 'ben' });
+    const other = await insertPlayer(game._id, { userId: 'other', name: 'other', damage: 0 });
+    await insertCards(leaver._id, game._id, {
+      userId: user._id,
+      handCards: [20, 21, 22],
+      chosenCards: [20, -1, -1, -1, -1],
+    });
+    await insertCards(other._id, game._id, { userId: 'other', handCards: [] });
+    await insertDeck(game._id, { cards: Array.from({ length: 12 }, (_, i) => i) });
+
+    const readDeck = Decks.findOneAsync.bind(Decks);
+    vi.spyOn(Decks, 'findOneAsync').mockImplementationOnce(async (selector) => {
+      const deck = await readDeck(selector);
+      await call('leaveGame', { gameId: game._id });
+      return deck;
+    });
+
+    await CardLogic.dealCardsAsync(game, other);
+
+    const hand = (await Cards.findOneAsync({ playerId: other._id })).handCards;
+    const deck = (await Decks.findOneAsync({ gameId: game._id })).cards;
+    expect(hand).toHaveLength(9);
+    expect([...deck, ...hand].sort((a, b) => a - b)).toEqual([
+      ...Array.from({ length: 12 }, (_, i) => i),
+      20,
+      21,
+      22,
+    ]);
+  });
+
   it("sends a leaver's option cards to the discard pile, announced in chat", async () => {
     const user = await loginAs();
     const gameId = await Games.insertAsync({
@@ -3810,6 +3845,34 @@ describe('togglePowerDown', () => {
     expect(cards.chosenCards).toEqual([-1, -1, -1, -1, 0]);
     expect((await Players.findOneAsync(player._id)).damage).toBe(5);
     expect((await Decks.findOneAsync({ gameId: game._id })).cards).toHaveLength(84 - 1 - 4);
+  });
+
+  // Two tabs of the same player, both showing the robot down: both calls read OFF before
+  // either writes. One powers the robot up and deals; the other finds the change made. Two
+  // deals would each take a hand off the deck, and the second hand would replace the first.
+  it('deals one hand for two power-ups sent at the same time', async () => {
+    const user = await loginAs();
+    const game = await insertGame({ gamePhase: GameState.PHASE.PROGRAM, deckSize: 84 });
+    const player = await insertPlayer(game._id, { userId: user._id, powerState: GameLogic.OFF });
+    await insertCards(player._id, game._id, { handCards: [] });
+    await insertDeck(game._id, { cards: Array.from({ length: 84 }, (_, i) => i) });
+    const deal = vi.spyOn(CardLogic, 'dealCardsAsync');
+
+    const states = await Promise.all([
+      call('togglePowerDown', { gameId: game._id }),
+      call('togglePowerDown', { gameId: game._id }),
+    ]);
+
+    expect(states).toEqual([GameLogic.ON, GameLogic.ON]);
+    expect(deal).toHaveBeenCalledTimes(1);
+    expect((await Players.findOneAsync(player._id)).powerState).toBe(GameLogic.ON);
+    const hand = (await Cards.findOneAsync({ playerId: player._id })).handCards;
+    const deck = (await Decks.findOneAsync({ gameId: game._id })).cards;
+    expect(hand).toHaveLength(9);
+    expect(deck).toHaveLength(84 - 9);
+    expect([...deck, ...hand].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 84 }, (_, i) => i)
+    );
   });
 
   it('deals nothing when a powered-up robot announces a power down', async () => {

@@ -1,6 +1,7 @@
 import { Cards } from '../collections/cards.ts';
 import { Games, type Game } from '../collections/games.ts';
 import { Players, type Player } from '../collections/players.ts';
+import { changeDeckCardsAsync, Decks } from '../collections/deck.ts';
 import { clockSeconds } from './clock.ts';
 import { GameLogic } from './gamelogic.ts';
 import { GameState } from './gamestate.ts';
@@ -359,26 +360,37 @@ export class CardLogic {
   }
 
   static async dealCardsAsync(game: Game, player: Player) {
-    const deck = await game.getDeckAsync();
-    const handCards: number[] = [];
-
     //for every damage you get a card less
     let nrOfNewCards = this._MAX_NUMBER_OF_CARDS - player.damage;
     if (player.hasOptionCard('extra_memory')) {
       nrOfNewCards++;
     }
-    //grab card from deck, so it can't be handed out twice
-    for (let i = 0; i < nrOfNewCards; i++) {
-      const card = deck.cards.pop();
-      // The deck holds more cards than every hand together can, so an empty one is a bug
-      // in the deal, not a state to carry on from with `undefined` in a hand.
-      if (card === undefined) {
-        throw new Error(`Deck exhausted for game ${game._id}`);
-      }
-      handCards.push(card);
+    // The deal phase saves the deck before it deals. Without one, the deck the game starts
+    // with is built and saved first, as `getDeckAsync` has always done here.
+    if (!(await Decks.findOneAsync({ gameId: game._id }))) {
+      await (await game.getDeckAsync()).saveAsync();
     }
-    console.log(`${player.name}: hand cards ${handCards.length}, new total: ${deck.cards.length}`);
+    //grab card from deck, so it can't be handed out twice: a deal running beside this one
+    //(two robots powered up at once, a guest seated meanwhile) draws from what this leaves
+    const drawn = await changeDeckCardsAsync(game._id, (cards) => {
+      const hand: number[] = [];
+      for (let i = 0; i < nrOfNewCards; i++) {
+        const card = cards.pop();
+        // The deck holds more cards than every hand together can, so an empty one is a bug
+        // in the deal, not a state to carry on from with `undefined` in a hand.
+        if (card === undefined) {
+          throw new Error(`Deck exhausted for game ${game._id}`);
+        }
+        hand.push(card);
+      }
+      return { hand, left: cards.length };
+    });
+    // Saved just above, and a game's deck goes only with the game.
+    const { hand: handCards, left } = drawn!;
+    console.log(`${player.name}: hand cards ${handCards.length}, new total: ${left}`);
 
+    // After the draw: cut off between the two, the hand is short, but no card is in the
+    // deck and a hand at once.
     await Cards.updateAsync(
       { playerId: player._id },
       {
@@ -387,7 +399,6 @@ export class CardLogic {
         },
       }
     );
-    return await deck.saveAsync();
   }
 
   // `onSubmitted` runs once `submitted: true` is written and before the turn this submit

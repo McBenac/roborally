@@ -57,6 +57,28 @@ describe('dealCardsAsync', () => {
     expect(cardsDoc.handCards).toHaveLength(10); // 9 + 1
   });
 
+  // Two robots powered up at the same instant, or a guest seated while one powers up: both
+  // deals read the same deck. Each card has to end up in exactly one place.
+  it('gives two deals at the same time different cards, and takes both off the deck', async () => {
+    const game = await insertGame();
+    const a = await insertPlayer(game._id, { userId: 'a', damage: 0 });
+    const b = await insertPlayer(game._id, { userId: 'b', damage: 0 });
+    await insertCards(a._id, game._id, { userId: 'a' });
+    await insertCards(b._id, game._id, { userId: 'b' });
+    const everyCard = Array.from({ length: 30 }, (_, i) => i);
+    await insertDeck(game._id, { cards: everyCard });
+
+    await Promise.all([CardLogic.dealCardsAsync(game, a), CardLogic.dealCardsAsync(game, b)]);
+
+    const handA = (await Cards.findOneAsync({ playerId: a._id })).handCards;
+    const handB = (await Cards.findOneAsync({ playerId: b._id })).handCards;
+    const deck = (await Decks.findOneAsync({ gameId: game._id })).cards;
+    expect(handA).toHaveLength(9);
+    expect(handB).toHaveLength(9);
+    expect(deck).toHaveLength(30 - 18);
+    expect([...deck, ...handA, ...handB].sort((x, y) => x - y)).toEqual(everyCard);
+  });
+
   it('deals nothing when damage already meets or exceeds the max hand size', async () => {
     const game = await insertGame();
     const player = await insertPlayer(game._id, { damage: 9 });

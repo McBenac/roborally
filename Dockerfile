@@ -25,7 +25,9 @@ WORKDIR /usr/app
 COPY . /usr/app
 
 RUN meteor --version
-RUN meteor npm ci || meteor npm install
+# The lockfile is what CI tested; a build that cannot install it exactly must fail, not
+# quietly resolve a different dependency tree.
+RUN meteor npm ci
 
 RUN mkdir /tmp/app && meteor build --allow-superuser --directory /tmp/app
 RUN meteor node -p "require('/usr/app/package.json').version" > /tmp/app/bundle/APP_VERSION

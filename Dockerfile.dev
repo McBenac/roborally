@@ -21,7 +21,8 @@ RUN METEOR_RELEASE="$(tr -d '[:space:]' < /tmp/meteor-release | sed 's/^METEOR@/
 WORKDIR /usr/app
 
 COPY package.json package-lock.json ./
-RUN meteor npm ci || meteor npm install
+# As in the Dockerfile: a lockfile that does not install exactly must fail the build.
+RUN meteor npm ci
 
 ENV PORT=3000
 EXPOSE $PORT

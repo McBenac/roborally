@@ -1,4 +1,4 @@
-import { Cards } from '../collections/cards.ts';
+import { Cards, type CardDoc } from '../collections/cards.ts';
 import { Games, type Game } from '../collections/games.ts';
 import { Players, type Player } from '../collections/players.ts';
 import { clockSeconds } from './clock.ts';
@@ -153,8 +153,8 @@ export async function forceSubmitStragglersAsync(gameId: string, programRound: n
     const straggler = await Players.findOneAsync({ _id, submitted: false });
     if (!straggler) continue;
     console.log(`Player ${straggler.name} did not respond, submitting random cards`);
-    await CardLogic.markSubmittedAsync(straggler);
-    marked++;
+    // Lost to the player's own submit landing in the same moment: that one drives.
+    if (await CardLogic.markSubmittedAsync(straggler)) marked++;
   }
   // Nobody marked means the last submit came from somewhere else, and so does the drive.
   if (marked === 0) return;
@@ -164,12 +164,27 @@ export async function forceSubmitStragglersAsync(gameId: string, programRound: n
 async function verifySubmittedCardsAsync(player: Player) {
   // check if all played cards are available from original hand...
   // Except locked cards, those are not in the hand.
-  const availableCards = await player.getHandCardsAsync();
-  const submittedCards = await player.getChosenCardsAsync();
+  // One read for both lists: a submit running beside this one writes them together, and
+  // reading them apart could pair its hand with the registers from before it.
+  const cardsDoc = await Cards.findOneAsync({ playerId: player._id });
+  const availableCards = [...(cardsDoc?.handCards ?? [])];
+  const submittedCards = [...(cardsDoc?.chosenCards ?? [])];
   // compute notLockedCards inline to avoid sync DB call inside notLockedCards()
   const notLockedCnt = player.notLockedCnt();
   const notLockedCardsList =
     player.lockedCnt() === GameLogic.CARD_SLOTS ? [] : submittedCards.slice(0, notLockedCnt);
+
+  // A register card missing from the hand was taken out of it by an earlier run of this
+  // verify: `selectCard` only places hand cards. That run was cut short before
+  // `submitted` landed, or it is a second submit running beside this one, and either way
+  // the card is still the player's. Counted as held, so the retry plays the same program
+  // instead of calling every register illegal. Only ids the deck has, so an id that never
+  // came from it is still replaced.
+  const takenOut = takenFromHand(cardsDoc, notLockedCnt);
+  if (takenOut.length > 0) {
+    const deckSize = await (await player.gameAsync()).deckSizeAsync();
+    availableCards.push(...takenOut.filter((card) => CardLogic.cardType(card, deckSize)));
+  }
 
   // Phase 1: reserve every legally-programmed card. Placing a card in a register does
   // not remove it from the hand, so the hand still contains the programmed cards — a
@@ -221,6 +236,17 @@ async function verifySubmittedCardsAsync(player: Player) {
     }
   );
   return player.cards;
+}
+
+// The unlocked register cards that are no longer in the hand, each once. Before a submit
+// none are: `selectCard` places only hand cards, and placing one leaves it in the hand.
+// The submit's verify takes the program out of the hand, so a non-empty answer means a
+// submit has verified this program already.
+export function takenFromHand(cardsDoc: CardDoc | undefined, notLockedCnt: number) {
+  if (!cardsDoc) return [];
+  const hand = new Set(cardsDoc.handCards);
+  const registers = cardsDoc.chosenCards.slice(0, Math.max(0, notLockedCnt));
+  return [...new Set(registers.filter((card) => card >= 0 && !hand.has(card)))];
 }
 
 // Card ids are only meaningful against the deck they were dealt from, and the two decks
@@ -393,32 +419,41 @@ export class CardLogic {
   // `onSubmitted` runs once `submitted: true` is written and before the turn this submit
   // may drive, so `playCards` can free its connection without opening a double submit.
   static async submitCardsAsync(player: Player, onSubmitted?: () => void) {
-    await this.markSubmittedAsync(player);
+    // A submit that lost the claim leaves the drive to the one that won it.
+    if (!(await this.markSubmittedAsync(player))) return;
     onSubmitted?.();
     return await this.driveAfterSubmitAsync(player.gameId);
   }
 
   // The write half of a submit, apart from the drive so the timeout can mark every
   // straggler before the turn starts: the drive awaits the whole turn and the next deal.
+  //
+  // `submitted: true` is a claim on `submitted: false`, and resolves to whether this call
+  // made it. Two submits for the same player — two tabs, or the client's timer-0 submit
+  // beside the server's own — both get here, and only one of them may count. The cards
+  // are written before the claim, so a player marked submitted always has a verified
+  // program; the verify above is what makes a second run of it, or a retry after a crash
+  // between the two writes, land on the same program.
   static async markSubmittedAsync(player: Player) {
     if (player.isPoweredDown()) {
-      await Players.updateAsync(player._id, {
-        $set: {
-          submitted: true,
-          damage: 0,
-        },
-      });
-    } else {
-      const approvedCards = await verifySubmittedCardsAsync(player);
-
-      await Players.updateAsync(player._id, {
+      const claimed = await Players.updateAsync(
+        { _id: player._id, submitted: false },
+        { $set: { submitted: true, damage: 0 } }
+      );
+      return claimed > 0;
+    }
+    const approvedCards = await verifySubmittedCardsAsync(player);
+    const claimed = await Players.updateAsync(
+      { _id: player._id, submitted: false },
+      {
         $set: {
           submitted: true,
           optionalInstantPowerDown: false,
           cards: approvedCards,
         },
-      });
-    }
+      }
+    );
+    return claimed > 0;
   }
 
   // The drive half: start the clock for the last player owing, or the turn when nobody is.

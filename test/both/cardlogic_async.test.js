@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetFakeCollections } from '../setup.js';
+import { crashAtWrite, resetFakeCollections, writeCount } from '../setup.js';
 import { insertGame, insertPlayer, insertCards, insertDeck } from '../helpers/fixtures.js';
 import {
   autoSubmitIfTimedOut,
@@ -436,7 +436,10 @@ describe('submitCardsAsync: the turn is claimed, not just written', () => {
     const game = await insertGame();
     const first = await insertPlayer(game._id);
     await insertPlayer(game._id); // still programming, so `first` would arm the timer
-    await insertCards(first._id, game._id, { handCards: [], chosenCards: [1, 2, 3, 4, 5] });
+    await insertCards(first._id, game._id, {
+      handCards: [1, 2, 3, 4, 5],
+      chosenCards: [1, 2, 3, 4, 5],
+    });
     claimBehindTheNextRead();
 
     await CardLogic.submitCardsAsync(first);
@@ -452,7 +455,10 @@ describe('submitCardsAsync: the turn is claimed, not just written', () => {
   it('a lost end-of-programming claim leaves the turn to whoever won it', async () => {
     const game = await insertGame({ timer: 1, timerStartedAt: new Date() });
     const player = await insertPlayer(game._id);
-    await insertCards(player._id, game._id, { handCards: [], chosenCards: [1, 2, 3, 4, 5] });
+    await insertCards(player._id, game._id, {
+      handCards: [1, 2, 3, 4, 5],
+      chosenCards: [1, 2, 3, 4, 5],
+    });
     const nextPhase = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
     claimBehindTheNextRead();
 
@@ -460,6 +466,95 @@ describe('submitCardsAsync: the turn is claimed, not just written', () => {
 
     expect(nextPhase).not.toHaveBeenCalled();
     expect((await Games.findOneAsync(game._id)).timer).toBe(1);
+  });
+});
+
+describe('markSubmittedAsync: a submit cut short or sent twice keeps every card', () => {
+  const HAND = [10, 11, 12, 13, 14, 15, 16, 17, 18];
+
+  // Every card the player held, in hand or register: each id exactly once.
+  async function heldCards(playerId) {
+    const { handCards, chosenCards } = await Cards.findOneAsync({ playerId });
+    return [...handCards, ...chosenCards].filter((c) => c >= 0).sort((a, b) => a - b);
+  }
+
+  async function seat(cards) {
+    const game = await insertGame();
+    const player = await insertPlayer(game._id, { chosenCardsCnt: 5 });
+    await insertPlayer(game._id, { userId: 'other' }); // still programming
+    await insertCards(player._id, game._id, cards);
+    return player;
+  }
+
+  // A full program, then the timeout's case: nothing programmed, five random registers.
+  const PROGRAMS = [
+    ['a full program', { handCards: HAND, chosenCards: [10, 11, 12, 13, 14] }],
+    ['an empty program', { handCards: HAND, chosenCards: [-1, -1, -1, -1, -1] }],
+  ];
+
+  it.each(PROGRAMS)('a retry after a crash at any write keeps %s whole', async (_label, cards) => {
+    // How many writes a clean submit makes: every one of them is a place to crash.
+    const clean = await seat(cards);
+    const before = writeCount();
+    await CardLogic.markSubmittedAsync(clean);
+    const writes = writeCount() - before;
+    expect(writes).toBeGreaterThan(0);
+
+    for (const when of ['before', 'after']) {
+      for (let n = 1; n <= writes; n++) {
+        resetFakeCollections();
+        const player = await seat(cards);
+        crashAtWrite(writeCount() + n, when);
+        await expect(CardLogic.markSubmittedAsync(player)).rejects.toThrow();
+        crashAtWrite(null);
+        const cut = await Cards.findOneAsync({ playerId: player._id });
+
+        // The reconnect's playCards, or the timeout's force-submit, reads the player again.
+        await CardLogic.markSubmittedAsync(await Players.findOneAsync(player._id));
+
+        const { chosenCards } = await Cards.findOneAsync({ playerId: player._id });
+        expect(await heldCards(player._id)).toEqual(HAND);
+        expect(chosenCards.every((c) => c >= 0)).toBe(true);
+        // The registers the cut-short submit wrote are the ones the retry plays.
+        if (when === 'after') expect(chosenCards).toEqual(cut.chosenCards);
+        expect((await Players.findOneAsync(player._id)).submitted).toBe(true);
+      }
+    }
+  });
+
+  // Two tabs, or the client's timer-0 submit beside the server's: the second reads the
+  // cards after the first has taken the registers out of the hand.
+  it.each(PROGRAMS)(
+    'a second submit behind the first one’s card write keeps %s whole',
+    async (_label, cards) => {
+      const player = await seat(cards);
+      const write = Cards.updateAsync.bind(Cards);
+      let second;
+      vi.spyOn(Cards, 'updateAsync').mockImplementationOnce(async (...args) => {
+        const written = await write(...args);
+        second = await CardLogic.markSubmittedAsync(await Players.findOneAsync(player._id));
+        return written;
+      });
+
+      const first = await CardLogic.markSubmittedAsync(player);
+
+      expect([first, second].filter(Boolean)).toHaveLength(1);
+      expect(await heldCards(player._id)).toEqual(HAND);
+      const { chosenCards } = await Cards.findOneAsync({ playerId: player._id });
+      expect(chosenCards.every((c) => c >= 0)).toBe(true);
+    }
+  );
+
+  it('only one of two concurrent submits for the same player takes it', async () => {
+    const player = await seat({ handCards: HAND, chosenCards: [10, 11, 12, 13, 14] });
+
+    const results = await Promise.all([
+      CardLogic.markSubmittedAsync(player),
+      CardLogic.markSubmittedAsync(player),
+    ]);
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await heldCards(player._id)).toEqual(HAND);
   });
 });
 

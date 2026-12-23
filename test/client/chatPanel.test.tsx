@@ -217,6 +217,49 @@ describe('ChatPanel', () => {
       expect(box).toHaveValue('');
     });
 
+    // The text stays in the box until the server answers, so a second Enter before then would
+    // send the same line again; the rate limit lets five through.
+    it('sends a line once however often Enter is pressed before the answer', async () => {
+      let confirm!: () => void;
+      const call = vi.spyOn(Meteor, 'callAsync').mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        })
+      );
+
+      renderAt(<ChatPanel />);
+      const box = screen.getByPlaceholderText('Enter a message');
+      await userEvent.type(box, 'gg{Enter}{Enter}');
+      expect(call).toHaveBeenCalledTimes(1);
+
+      await act(async () => confirm());
+      call.mockResolvedValue(undefined);
+      await userEvent.type(box, 'wp{Enter}');
+      expect(call).toHaveBeenCalledTimes(2);
+      expect(call).toHaveBeenLastCalledWith('addMessage', { gameId: 'global', message: 'wp' });
+    });
+
+    it('lets the line be sent again once the server has refused it', async () => {
+      let refuse!: (error: unknown) => void;
+      const call = vi.spyOn(Meteor, 'callAsync').mockReturnValueOnce(
+        new Promise<void>((_resolve, reject) => {
+          refuse = reject;
+        })
+      );
+
+      renderAt(<ChatPanel />);
+      const box = screen.getByPlaceholderText('Enter a message');
+      await userEvent.type(box, 'gg{Enter}{Enter}');
+      expect(call).toHaveBeenCalledTimes(1);
+
+      await act(async () => refuse({ reason: 'Too many requests' }));
+      expect(modalAlert).toHaveBeenCalledWith('Too many requests');
+      call.mockResolvedValue(undefined);
+      await userEvent.type(box, '{Enter}');
+      expect(call).toHaveBeenCalledTimes(2);
+      expect(call).toHaveBeenLastCalledWith('addMessage', { gameId: 'global', message: 'gg' });
+    });
+
     it('posts to the global room off a game route', async () => {
       const call = vi.spyOn(Meteor, 'callAsync').mockResolvedValue(undefined);
 

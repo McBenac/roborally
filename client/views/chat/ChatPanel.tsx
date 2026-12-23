@@ -83,6 +83,9 @@ export function ChatPanel() {
     !game || !game.started || gameEnded || game.gamePhase === GameState.PHASE.PROGRAM;
 
   const [draft, setDraft] = useState('');
+  // A message on its way, until the server answers. The text stays in the box till then, so
+  // without this a second Enter would send the same line twice.
+  const sending = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   // The lines arrive in batches, so the room stays empty until they are all in.
   const loading = chatLoading();
@@ -106,15 +109,20 @@ export function ChatPanel() {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // Only spaces counts as empty; the server refuses it too.
-    if (!draft.trim()) return;
+    if (!draft.trim() || sending.current) return;
 
     // The box stays editable while the message is on its way, so it is cleared only if it
     // still holds what was sent: anything else is the next message, typed in the meantime.
     const sent = draft;
-    addMessage({ gameId: roomId, message: sent }).then(
-      () => setDraft((current) => (current === sent ? '' : current)),
-      (error) => modalAlert(error.reason)
-    );
+    sending.current = true;
+    addMessage({ gameId: roomId, message: sent })
+      .then(
+        () => setDraft((current) => (current === sent ? '' : current)),
+        (error) => modalAlert(error.reason)
+      )
+      .finally(() => {
+        sending.current = false;
+      });
   }
 
   async function onExit() {

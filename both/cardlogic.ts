@@ -391,7 +391,7 @@ export class CardLogic {
 
     // After the draw: cut off between the two, the hand is short, but no card is in the
     // deck and a hand at once.
-    await Cards.updateAsync(
+    const written = await Cards.updateAsync(
       { playerId: player._id },
       {
         $set: {
@@ -399,6 +399,12 @@ export class CardLogic {
         },
       }
     );
+    // The seat went after the draw (the owner removed the robot as it powered up), and the
+    // removal put back what the row held then. The hand has nowhere to go but the deck.
+    if (!written) {
+      await changeDeckCardsAsync(game._id, (cards) => cards.push(...handCards));
+      console.log(`${player.name}: no cards row, hand back in the deck`);
+    }
   }
 
   // `onSubmitted` runs once `submitted: true` is written and before the turn this submit

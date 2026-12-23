@@ -79,6 +79,26 @@ describe('dealCardsAsync', () => {
     expect([...deck, ...handA, ...handB].sort((x, y) => x - y)).toEqual(everyCard);
   });
 
+  // The seat went between the draw and the write (the owner removed the robot as it powered
+  // up): the hand has no row to land in, and goes back to the deck.
+  it('puts the hand back in the deck when the cards row is gone before it is written', async () => {
+    const game = await insertGame();
+    const player = await insertPlayer(game._id, { damage: 0 });
+    await insertCards(player._id, game._id);
+    const everyCard = Array.from({ length: 20 }, (_, i) => i);
+    await insertDeck(game._id, { cards: everyCard });
+    const update = Cards.updateAsync.bind(Cards);
+    vi.spyOn(Cards, 'updateAsync').mockImplementationOnce(async (...args) => {
+      await Cards.removeAsync({ playerId: player._id });
+      return await update(...args);
+    });
+
+    await CardLogic.dealCardsAsync(game, player);
+
+    const deck = (await Decks.findOneAsync({ gameId: game._id })).cards;
+    expect([...deck].sort((x, y) => x - y)).toEqual(everyCard);
+  });
+
   it('deals nothing when damage already meets or exceeds the max hand size', async () => {
     const game = await insertGame();
     const player = await insertPlayer(game._id, { damage: 9 });

@@ -3892,6 +3892,38 @@ describe('togglePowerDown', () => {
     );
   });
 
+  // The owner removes the robot while it powers up: the removal puts back the empty hand it
+  // reads, and the deal's hand finds no row. Every card stays in the deck or a hand.
+  it('loses no card when the owner removes the robot while it powers up', async () => {
+    const owner = await loginAs();
+    const game = await insertGame({
+      gamePhase: GameState.PHASE.PROGRAM,
+      deckSize: 84,
+      userId: owner._id,
+    });
+    const ownerSeat = await insertPlayer(game._id, { userId: owner._id, name: 'olga' });
+    await insertCards(ownerSeat._id, game._id, { userId: owner._id, handCards: [] });
+    const user = await loginAs();
+    const player = await insertPlayer(game._id, { userId: user._id, powerState: GameLogic.OFF });
+    await insertCards(player._id, game._id, { userId: user._id, handCards: [] });
+    await insertDeck(game._id, { cards: Array.from({ length: 84 }, (_, i) => i) });
+    const update = Cards.updateAsync.bind(Cards);
+    vi.spyOn(Cards, 'updateAsync').mockImplementationOnce(async (...args) => {
+      await loginAs(owner._id);
+      await call('dismissPlayer', { gameId: game._id, userId: user._id });
+      return await update(...args);
+    });
+
+    await call('togglePowerDown', { gameId: game._id });
+
+    expect(await Players.findOneAsync(player._id)).toBeUndefined();
+    const deck = (await Decks.findOneAsync({ gameId: game._id })).cards;
+    const hands = (await Cards.find({ gameId: game._id }).fetchAsync()).flatMap((c) => c.handCards);
+    expect([...deck, ...hands].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 84 }, (_, i) => i)
+    );
+  });
+
   it('deals nothing when a powered-up robot announces a power down', async () => {
     const user = await loginAs();
     const game = await insertGame({ gamePhase: GameState.PHASE.PROGRAM, deckSize: 84 });

@@ -484,7 +484,12 @@ describe.each([
   );
 
   it('a crash after the seat, replayed with the guest offline inside the boot grace, passes the guest over until the next deal', async () => {
-    const seated = await writeIndexOf(seed, Cards, 'insertAsync', (doc) => doc.userId === 'c');
+    const seated = await writeIndexOf(
+      seed,
+      Cards,
+      'upsertAsync',
+      (_selector, modifier) => modifier.$setOnInsert?.userId === 'c'
+    );
     const gameId = await reseed(seed);
     crashAtWrite(seated, 'after');
     const outcome = await drive(() => GameState.nextGamePhaseAsync(gameId).catch((err) => err));

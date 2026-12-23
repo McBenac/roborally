@@ -5,13 +5,7 @@ import {
   JoinRequests,
   type JoinRequestDoc,
 } from '../collections/joinRequests.ts';
-import {
-  newCardsDoc,
-  newPlayerDoc,
-  Players,
-  writeCardsRowAsync,
-  type Player,
-} from '../collections/players.ts';
+import { newPlayerDoc, Players, writeCardsRowAsync, type Player } from '../collections/players.ts';
 import { Board } from './board.ts';
 import {
   CardLogic,
@@ -340,7 +334,7 @@ async function insertJoinerAsync(
     submitted: false,
     playedCardsCnt: 0,
   });
-  await Cards.insertAsync(newCardsDoc(game._id, playerId, user._id));
+  await writeCardsRowAsync(game._id, playerId, user._id);
   return playerId;
 }
 

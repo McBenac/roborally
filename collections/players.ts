@@ -374,10 +374,10 @@ export function newCardsDoc(
   };
 }
 
-// A seat's cards row where it may already be there — a join for an account seated already,
-// or the deal for a seat cut off between its two rows — written once however many of them
-// run at once: an upsert on `playerId`, which the unique index of server/indexes.ts keeps
-// to one row. The selector gives the row its `playerId`.
+// A seat's cards row, by every writer of it — a join, a guest's seat, and the deal for a seat
+// cut off between its two rows — written once however many of them run at once: an upsert on
+// `playerId`, which the unique index of server/indexes.ts keeps to one row. The selector gives
+// the row its `playerId`.
 export async function writeCardsRowAsync(gameId: string, playerId: string, userId: string) {
   const { chosenCards, handCards } = newCardsDoc(gameId, playerId, userId);
   await Cards.upsertAsync(

@@ -8,12 +8,13 @@ import { RESPAWN_SECONDS } from '../../both/clock.ts';
 import { removePlayerAsync } from '../../both/methods/games.ts';
 import { Game, Games } from '../../collections/games.ts';
 import { JoinRequests, joinRequestId } from '../../collections/joinRequests.ts';
-import { Players } from '../../collections/players.ts';
+import { Players, writeCardsRowAsync } from '../../collections/players.ts';
 import { Cards } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { BoardBox } from '../../both/board_box.ts';
 import { stubBoard } from '../helpers/board.js';
+import { ensureIndexesAsync } from '../../server/indexes.ts';
 
 // GameState's phase-dispatch methods (nextGamePhaseAsync/nextPlayPhaseAsync) often
 // end by recursively calling themselves to advance to the next phase. Letting that
@@ -2462,6 +2463,28 @@ describe('the deal seats a guest the owner let in', () => {
     }
   });
 
+  // The unique index on cards `playerId` refuses a second insert for a seat, so the seat writes
+  // its cards row as the join and the deal do, and a row written for it first stays the only one.
+  it('keeps one cards row when one is written for the seat between its two rows', async () => {
+    await ensureIndexesAsync();
+    const game = await seed();
+    await robot(game._id, 0);
+    await guest(game._id, 'gus');
+    const insert = Players.insertAsync.bind(Players);
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      const id = await insert(doc);
+      await writeCardsRowAsync(game._id, id, doc.userId);
+      return id;
+    });
+
+    await deal(game._id);
+
+    const seat = await seatOf(game._id, 'gus');
+    const rows = await Cards.find({ playerId: seat._id }).fetchAsync();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].handCards).toHaveLength(9);
+  });
+
   it('changes nothing in the first deal of a game, which has no requests', async () => {
     stubBoard();
     const game = await insertGame({ gamePhase: GameState.PHASE.IDLE });
@@ -2546,11 +2569,16 @@ describe('the deal seats a guest the owner let in', () => {
       const game = await seed({ ranked: false });
       await robot(game._id, 0);
       await guest(game._id, 'gus');
-      const insert = Cards.insertAsync.bind(Cards);
-      vi.spyOn(Cards, 'insertAsync').mockImplementationOnce(async (doc) => {
-        const id = await insert(doc);
-        await Games.updateAsync(game._id, { $inc: { step: 1 } });
-        return id;
+      const upsert = Cards.upsertAsync.bind(Cards);
+      let taken = false;
+      // Just after the seat's cards row.
+      vi.spyOn(Cards, 'upsertAsync').mockImplementation(async (selector, modifier) => {
+        const result = await upsert(selector, modifier);
+        if (!taken && modifier.$setOnInsert?.userId === 'gus') {
+          taken = true;
+          await Games.updateAsync(game._id, { $inc: { step: 1 } });
+        }
+        return result;
       });
 
       const gameDoc = await deal(game._id);

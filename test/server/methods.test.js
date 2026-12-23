@@ -3539,6 +3539,31 @@ describe('card selection', () => {
     expect(await cardsOf(player)).toMatchObject(verified);
   });
 
+  // The clock runs out between the method's check and its write: the forced submit verifies
+  // the program and marks it submitted, and the write that comes after may not change it.
+  it.each([
+    ['selectCard', { card: 15, index: 2 }],
+    ['deselectCard', { index: 1 }],
+    ['deselectAllCards', {}],
+  ])('leaves alone a program a submit verified while %s was on its way', async (name, args) => {
+    const { game, player } = await seatProgrammer();
+    // The submit fills the open registers from the front of what is left: 12, 13, 14.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const update = Cards.updateAsync.bind(Cards);
+    vi.spyOn(Cards, 'updateAsync').mockImplementationOnce(async (...writeArgs) => {
+      await CardLogic.markSubmittedAsync(await Players.findOneAsync(player._id));
+      return await update(...writeArgs);
+    });
+
+    await expect(call(name, { gameId: game._id, ...args })).rejects.toMatchObject({ error: 409 });
+
+    expect(await cardsOf(player)).toMatchObject({
+      chosenCards: [10, 11, 12, 13, 14],
+      handCards: [15, 16, 17, 18],
+    });
+    expect((await Players.findOneAsync(player._id)).submitted).toBe(true);
+  });
+
   // Any number passed the schema, and the turn looks the id up in the deck: one past its
   // end crashed the move.
   it.each([

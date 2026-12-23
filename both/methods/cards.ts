@@ -70,7 +70,7 @@ export const selectCard = createMethod({
     if (!cards?.handCards.includes(card)) {
       throw new Meteor.Error(400, 'That card is not in your hand.');
     }
-    await player.chooseCardAsync(card, index);
+    await player.chooseCardAsync(cards, card, index);
     return await player.getChosenCardsAsync();
   },
 });
@@ -82,9 +82,9 @@ export const deselectCard = createMethod({
   async run({ gameId, index }: Doc<typeof schemas.deselectCard>) {
     const programmer = await programmerAsync(gameId);
     if (!programmer) return;
-    const { player } = programmer;
+    const { player, cards } = programmer;
     checkRegister(player, index);
-    await player.unchooseCardAsync(index);
+    if (cards) await player.unchooseCardsAsync(cards, [index]);
     return await player.getChosenCardsAsync();
   },
 });
@@ -96,8 +96,10 @@ export const deselectAllCards = createMethod({
   async run({ gameId }: Doc<typeof schemas.deselectAllCards>) {
     const programmer = await programmerAsync(gameId);
     if (!programmer) return;
-    const { player } = programmer;
-    for (let i = 0; i < player.notLockedCnt(); i++) await player.unchooseCardAsync(i);
+    const { player, cards } = programmer;
+    // One write for every open register, against the row as it was checked.
+    const open = Array.from({ length: player.notLockedCnt() }, (_, i) => i);
+    if (cards) await player.unchooseCardsAsync(cards, open);
   },
 });
 

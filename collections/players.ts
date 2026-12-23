@@ -58,40 +58,37 @@ export class Player {
   hasOptionCard(optionName: string) {
     return Boolean(this.optionCards[optionName]);
   }
-  async chooseCardAsync(card: number, index: number) {
-    const cards = await this.getChosenCardsAsync();
-    let inc = 0;
-    if (cards[index] === CardLogic.EMPTY) inc = 1;
-    cards[index] = card;
+  // The two register writes below take the cards row the caller checked the program against
+  // (`programmerAsync` in both/methods/cards.ts), and land only on that row as it was. A
+  // submit since then, a forced one at the end of the clock, has written the registers and
+  // the hand, and a register write now would change a verified program and drop a card: the
+  // write is refused with nothing changed. The player row is written only while unsubmitted,
+  // or it would undo the cards the submit marked.
+  async chooseCardAsync(read: CardDoc, card: number, index: number) {
+    const chosenCards = [...read.chosenCards];
+    const inc = chosenCards[index] === CardLogic.EMPTY ? 1 : 0;
+    chosenCards[index] = card;
     if (Meteor.isServer) console.log('update chosen cards', index, card);
-    await Cards.updateAsync(
-      { playerId: this._id },
-      {
-        $set: { chosenCards: cards },
-      }
-    );
+    await writeRegistersAsync(read, chosenCards);
     this.cards[index] = CardLogic.COVERED;
-    await Players.updateAsync(this._id, {
-      $set: { cards: this.cards },
-      $inc: { chosenCardsCnt: inc },
-    });
+    await Players.updateAsync(
+      { _id: this._id, submitted: false },
+      { $set: { cards: this.cards }, $inc: { chosenCardsCnt: inc } }
+    );
   }
-  async unchooseCardAsync(index: number) {
-    const cards = await this.getChosenCardsAsync();
-    if (cards[index] !== CardLogic.EMPTY) {
-      cards[index] = CardLogic.EMPTY;
-      await Cards.updateAsync(
-        { playerId: this._id },
-        {
-          $set: { chosenCards: cards },
-        }
-      );
-      this.cards[index] = CardLogic.EMPTY;
-      await Players.updateAsync(this._id, {
-        $set: { cards: this.cards },
-        $inc: { chosenCardsCnt: -1 },
-      });
+  async unchooseCardsAsync(read: CardDoc, indexes: number[]) {
+    const chosenCards = [...read.chosenCards];
+    const emptied = indexes.filter((i) => chosenCards[i] !== CardLogic.EMPTY);
+    if (emptied.length === 0) return;
+    for (const i of emptied) {
+      chosenCards[i] = CardLogic.EMPTY;
+      this.cards[i] = CardLogic.EMPTY;
     }
+    await writeRegistersAsync(read, chosenCards);
+    await Players.updateAsync(
+      { _id: this._id, submitted: false },
+      { $set: { cards: this.cards }, $inc: { chosenCardsCnt: -emptied.length } }
+    );
   }
   async isOnBoardAsync() {
     const board = await this.boardAsync();
@@ -357,6 +354,22 @@ export function newPlayerDoc(
     // times a turn, and the schema requires the key.
     ablativeCoat: null,
   };
+}
+
+// The registers, written over the cards row only as the caller read it. See
+// `chooseCardAsync` above.
+async function writeRegistersAsync(read: CardDoc, chosenCards: number[]) {
+  // An array value matches the whole array field, in order; the selector type knows only
+  // the element form, hence the cast.
+  const asRead = {
+    _id: read._id,
+    chosenCards: read.chosenCards,
+    handCards: read.handCards,
+  } as unknown as Mongo.Selector<CardDoc>;
+  const written = await Cards.updateAsync(asRead, { $set: { chosenCards } });
+  if (!written) {
+    throw new Meteor.Error(409, 'The program can only be changed while programming.');
+  }
 }
 
 // The cards row a new seat gets beside its player row, for the same two callers.

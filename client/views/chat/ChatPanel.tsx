@@ -50,8 +50,9 @@ export function ChatPanel() {
   const chatLoading = useSubscribe('chat', roomId);
 
   // Unfiltered on purpose, as the helper this replaces was: the `chat` publication sends one
-  // room, so the local collection is that room.
-  const messages = useFind(() => Chat.find());
+  // room, so the local collection is that room. Sorted, because the order lines arrive in is
+  // not the order they were written in.
+  const messages = useFind(() => Chat.find({}, { sort: { submitted: 1 } }));
   const game = useTracker(
     () => (routeGameId ? Games.findOne(routeGameId) : undefined),
     [routeGameId]

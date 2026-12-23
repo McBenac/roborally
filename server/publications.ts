@@ -50,11 +50,21 @@ Meteor.publish('game', function (gameId: string) {
   return Games.find({ _id: gameId }, { fields: { segmentSnapshot: 0 } });
 });
 
+const CHAT_LINES_SENT = 100;
+
+// The room's last hundred lines, and every line written while it is open. The window starts
+// at the hundredth newest `submitted`, read once at subscribe, rather than after skipping all
+// but a hundred rows: Mongo does not promise that an unsorted read comes back in the order
+// the rows were written. Not a sorted `limit` either, which would drop the oldest line as
+// each new one arrives and leave the count the panel scrolls on standing still.
 Meteor.publish('chat', async function (gameId: string) {
   checkArgs({ gameId }, gameIdOnly);
   if (!this.userId) return this.ready();
-  const size = Math.max(0, (await Chat.find({ gameId }).countAsync()) - 100);
-  return Chat.find({ gameId }, { skip: size });
+  const oldest = await Chat.findOneAsync(
+    { gameId },
+    { sort: { submitted: -1 }, skip: CHAT_LINES_SENT - 1, fields: { submitted: 1 } }
+  );
+  return Chat.find(oldest ? { gameId, submitted: { $gte: oldest.submitted } } : { gameId });
 });
 
 // One of the publications that hand out other people's accounts (with `userNames` and,

@@ -82,6 +82,16 @@ describe('ChatPanel', () => {
     expect(system[0]).toHaveTextContent(/^· me joined the game/);
   });
 
+  it('shows the lines in the order they were written, whatever order they arrived in', async () => {
+    await Chat.insertAsync({ gameId: 'global', message: 'second', submitted: 2 });
+    await Chat.insertAsync({ gameId: 'global', message: 'first', submitted: 1 });
+    await Chat.insertAsync({ gameId: 'global', message: 'third', submitted: 3 });
+
+    const { container } = renderAt(<ChatPanel />);
+
+    expect(container.querySelector('.messages')).toHaveTextContent(/first.*second.*third/);
+  });
+
   it('shows the name in white and the message muted', async () => {
     await Chat.insertAsync({ gameId: 'global', message: 'hello', submitted: 1, author: 'ann' });
 

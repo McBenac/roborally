@@ -217,6 +217,21 @@ describe('chat', () => {
     expect(chat.at(-1).message).toBe('m149');
   });
 
+  // The window is the hundred newest by `submitted`, not the hundred stored last: Mongo does
+  // not promise that an unsorted read comes back in insertion order.
+  it('publishes the hundred newest messages, whatever order they were stored in', async () => {
+    const order = Array.from({ length: 150 }, (_, i) => (i * 37) % 150);
+    for (const i of order) {
+      await Chat.insertAsync({ gameId: 'g1', message: `m${i}`, submitted: i });
+    }
+
+    const chat = (await runPublication('chat', {}, 'g1')).fetch();
+
+    expect(chat.map((c) => c.submitted).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 100 }, (_, i) => 50 + i)
+    );
+  });
+
   it('publishes everything when the game has fewer than a hundred messages', async () => {
     for (let i = 0; i < 3; i++) {
       await Chat.insertAsync({ gameId: 'g1', message: `m${i}`, submitted: i });

@@ -48,12 +48,13 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
   if (!game) throw new Meteor.Error(404, 'Game id not found!');
 
   const author = getUsername(user!);
-  let playerId;
   if (!(await Players.findOneAsync({ gameId, userId: user!._id }))) {
     // A seat in a started game goes through a request the owner answers, and the deal, or the
     // approval itself while the players program, gives it a start point and a robotId within
-    // the seats the deck was sized for — see `insertJoinerAsync` in both/gamestate.ts.
-    if (game.started) throw new Meteor.Error(403, 'Game already started.');
+    // the seats the deck was sized for — see `insertJoinerAsync` in both/gamestate.ts. A lobby
+    // has no `lastStepAt` until the start's claim, and from that claim on the start may have
+    // read its players already.
+    if (game.started || game.lastStepAt) throw new Meteor.Error(403, 'Game already started.');
     // A seat taken again would undo the owner's removal at once.
     const removed = await JoinRequests.findOneAsync({
       _id: joinRequestId(gameId, user!._id),
@@ -63,11 +64,31 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
     if ((await Players.find({ gameId }).countAsync()) >= game.max_player) {
       throw new Meteor.Error(403, 'Game is full.');
     }
-    playerId = await Players.insertAsync(newPlayerDoc(gameId, user!._id, author, game.boardName));
-    await Cards.insertAsync(newCardsDoc(gameId, playerId, user!._id));
+    await takeSeatAsync(game, user!._id, author);
   }
   await game.chatAsync(`${author} joined the game`, gameId);
   return true;
+}
+
+// The seat itself, checked again once it is written: the checks above read the game before
+// the seat was there. A claim on the game since then moves `step` — the start's claim, which
+// comes before the start reads its players, so a seat written after it would be dealt in
+// without a start point — and a game removed meanwhile is gone. Either way the seat goes again.
+async function takeSeatAsync(game: Game, userId: string, author: string) {
+  const { _id: gameId } = game;
+  const playerId = await Players.insertAsync(newPlayerDoc(gameId, userId, author, game.boardName));
+  await Cards.insertAsync(newCardsDoc(gameId, playerId, userId));
+
+  const now = await Games.findOneAsync(gameId);
+  let refusal = null;
+  if (!now) refusal = new Meteor.Error(404, 'Game id not found!');
+  else if (now.started || now.step !== game.step) {
+    refusal = new Meteor.Error(403, 'Game already started.');
+  }
+  if (!refusal) return;
+  await Cards.removeAsync({ playerId });
+  await Players.removeAsync(playerId);
+  throw refusal;
 }
 
 export const createGame = createMethod({
@@ -541,41 +562,59 @@ export const startGame = createMethod({
       throw new Meteor.Error(409, 'Board not available');
     }
 
-    const players = await Players.find({ gameId }).fetchAsync();
-    if (players.length < Math.max(1, game.min_player)) {
-      throw new Meteor.Error(403, 'Not enough players.');
-    }
-    if (players.length > game.max_player) {
-      throw new Meteor.Error(403, 'Too many players.');
-    }
-    // The board's own limit is above; this is the deck's, and it holds whatever a board
-    // declares — no deck covers more than 12 players.
-    if (players.length > CardLogic.MAX_PLAYERS) {
-      throw new Meteor.Error(403, 'Too many players for a deck.');
-    }
-    // A board change racing `setMaxPlayers` can leave `max_player` above the start points,
-    // and the loop below would read past them.
-    const { startpoints } = game.board();
-    if (players.length > startpoints.length) {
-      throw new Meteor.Error(403, 'Too many players for the board.');
-    }
-
-    // NOTE: `for...in` on purpose — `i` is a string index, and robotId is persisted as
-    // that string. Switching to a numeric index would mix types across existing docs.
-    for (const i in players) {
-      const start = startpoints[i];
-      const player = players[i];
-      player.position.x = start.x;
-      player.position.y = start.y;
-      player.direction = start.direction;
-      player.robotId = i;
-      player.start = start;
-      await player.saveAsync();
+    // The claim, before the players are read: a join that writes its seat after it finds the
+    // claim and gives the seat back (see `takeSeatAsync`), so every robot read below is one
+    // that gets a start point. A start that loses the claim lost it to another start.
+    if (!(await game.advanceAsync())) throw new Meteor.Error(409, 'Game already started.');
+    try {
+      await placeRobotsAsync(game);
+    } catch (err) {
+      // A start refused here hands the lobby back to the joins, as it was before the claim.
+      await Games.updateAsync(
+        { _id: gameId, step: game.step },
+        { $set: { lastStepAt: null }, $inc: { step: 1 } }
+      );
+      throw err;
     }
     await game.chatAsync(startLine(game));
     await GameState.nextGamePhaseAsync(gameId);
   },
 });
+
+// Every seated player onto a start point, or a refusal when the seats do not fit the game.
+async function placeRobotsAsync(game: Game) {
+  const players = await Players.find({ gameId: game._id }).fetchAsync();
+  if (players.length < Math.max(1, game.min_player)) {
+    throw new Meteor.Error(403, 'Not enough players.');
+  }
+  if (players.length > game.max_player) {
+    throw new Meteor.Error(403, 'Too many players.');
+  }
+  // The board's own limit is above; this is the deck's, and it holds whatever a board
+  // declares — no deck covers more than 12 players.
+  if (players.length > CardLogic.MAX_PLAYERS) {
+    throw new Meteor.Error(403, 'Too many players for a deck.');
+  }
+  // A board change racing `setMaxPlayers` can leave `max_player` above the start points,
+  // and the loop below would read past them.
+  const { startpoints } = game.board();
+  if (players.length > startpoints.length) {
+    throw new Meteor.Error(403, 'Too many players for the board.');
+  }
+
+  // NOTE: `for...in` on purpose — `i` is a string index, and robotId is persisted as
+  // that string. Switching to a numeric index would mix types across existing docs.
+  for (const i in players) {
+    const start = startpoints[i];
+    const player = players[i];
+    player.position.x = start.x;
+    player.position.y = start.y;
+    player.direction = start.direction;
+    player.robotId = i;
+    player.start = start;
+    await player.saveAsync();
+  }
+}
 
 // A seat in a started game goes through a request the owner answers, and the robot enters
 // at the next deal, or at once while the players program. Every refusal below is one the

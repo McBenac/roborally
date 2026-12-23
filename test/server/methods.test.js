@@ -1710,9 +1710,9 @@ describe('startGame', () => {
     });
   });
 
-  // A double-clicked start. Both calls place the robots (the same positions, twice) and
-  // both drive the phase machine; only one of them can claim IDLE -> DEAL, so the hands
-  // are dealt once.
+  // A double-clicked start, from two tabs (one connection runs its calls in turn). The
+  // start claims the game before it reads the players, so only one of the two places the
+  // robots and drives the phase machine, and the hands are dealt once.
   it('two concurrent starts deal one hand each', async () => {
     vi.useFakeTimers();
     try {
@@ -1729,21 +1729,22 @@ describe('startGame', () => {
       await insertCards(b._id, game._id, { userId: 'b' });
       const updates = vi.spyOn(Games, 'updateAsync');
 
-      const both = Promise.all([
+      const both = Promise.allSettled([
         call('startGame', { gameId: game._id }),
         call('startGame', { gameId: game._id }),
       ]);
       await vi.runAllTimersAsync();
-      await both;
+      const [first, second] = await both;
 
-      // IDLE -> DEAL is the very first claim, so both drivers attempt it; the selector
-      // lets exactly one of them modify the document.
-      const dealAttempts = updates.mock.calls
-        .map((args, i) => [args, updates.mock.results[i].value])
-        .filter(([[, modifier]]) => modifier.$set?.gamePhase === GameState.PHASE.DEAL);
-      expect(dealAttempts).toHaveLength(2);
-      const modified = await Promise.all(dealAttempts.map(([, result]) => result));
-      expect(modified.filter((n) => n === 1)).toHaveLength(1);
+      expect(first.status).toBe('fulfilled');
+      expect(second).toMatchObject({
+        status: 'rejected',
+        reason: { error: 409, reason: 'Game already started.' },
+      });
+      const dealAttempts = updates.mock.calls.filter(
+        ([, modifier]) => modifier.$set?.gamePhase === GameState.PHASE.DEAL
+      );
+      expect(dealAttempts).toHaveLength(1);
       const gameDoc = await Games.findOneAsync(game._id);
       expect(gameDoc.gamePhase).toBe(GameState.PHASE.PROGRAM);
       expect(gameDoc.programRound).toBe(2); // fixture seeds 1; one deal

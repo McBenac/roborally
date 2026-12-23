@@ -12,6 +12,7 @@ import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { Games } from '../../collections/games.ts';
 import { Players } from '../../collections/players.ts';
+import { ensureIndexesAsync } from '../../server/indexes.ts';
 
 const call = (name, ...args) => Meteor.callAsync(name, ...args);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -158,6 +159,27 @@ describe('a second start', () => {
 
     expect(await startLines(gameId)).toHaveLength(1);
     await expectEveryRobotPlaced(gameId, 2);
+  });
+});
+
+describe('two joins for the same account, the second while the first writes its rows', () => {
+  it('give the seat one cards row', async () => {
+    await ensureIndexesAsync();
+    await loginAs();
+    const gameId = await call('createGame', { name: 'twice' });
+    const user = await loginAs();
+    const insert = Players.insertAsync.bind(Players);
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      const id = await insert(doc);
+      // The second join finds the seat, and no cards row yet.
+      await joinGameAsync(gameId, user);
+      return id;
+    });
+
+    await expect(joinGameAsync(gameId, user)).resolves.toBe(true);
+
+    const player = await Players.findOneAsync({ gameId, userId: user._id });
+    expect(await Cards.find({ playerId: player._id }).countAsync()).toBe(1);
   });
 });
 

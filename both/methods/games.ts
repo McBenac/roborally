@@ -52,9 +52,7 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
   if (seated) {
     // A join cut off between its two writes left the player row alone. The next try writes
     // the other, or the player would have no hand to be dealt.
-    if (!(await Cards.findOneAsync({ playerId: seated._id }))) {
-      await Cards.insertAsync(newCardsDoc(gameId, seated._id, user!._id));
-    }
+    await cardsRowAsync(gameId, seated._id, user!._id);
   } else {
     // A seat in a started game goes through a request the owner answers, and the deal, or the
     // approval itself while the players program, gives it a start point and a robotId within
@@ -89,6 +87,17 @@ function startUnderWay(game: Game) {
   return game.lastStepAt != null && Date.now() - game.lastStepAt.getTime() < START_CLAIM_MS;
 }
 
+// The seat's cards row, written once however many joins for the account run at once: an
+// upsert on `playerId`, which the unique index of server/indexes.ts keeps to one row. The
+// selector gives the row its `playerId`.
+async function cardsRowAsync(gameId: string, playerId: string, userId: string) {
+  const { chosenCards, handCards } = newCardsDoc(gameId, playerId, userId);
+  await Cards.upsertAsync(
+    { playerId },
+    { $setOnInsert: { gameId, userId, chosenCards, handCards } }
+  );
+}
+
 // The seat itself, checked again once it is written: the checks above read the game before
 // the seat was there. A claim on the game since then moves `step` — the start's claim, which
 // comes before the start reads its players, so a seat written after it would be dealt in
@@ -106,7 +115,7 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
     if (isDuplicateKey(error)) return;
     throw error;
   }
-  await Cards.insertAsync(newCardsDoc(gameId, playerId, userId));
+  await cardsRowAsync(gameId, playerId, userId);
 
   const now = await Games.findOneAsync(gameId);
   let refusal = null;

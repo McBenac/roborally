@@ -21,6 +21,14 @@ describe('ensureIndexesAsync', () => {
     expect(createIndex).toHaveBeenCalledWith({ gameId: 1, userId: 1 }, { unique: true });
   });
 
+  it('makes one cards row per seat unique', async () => {
+    const createIndex = vi.spyOn(Cards, 'createIndexAsync');
+
+    await ensureIndexesAsync();
+
+    expect(createIndex).toHaveBeenCalledWith({ playerId: 1 }, { unique: true });
+  });
+
   it('runs at startup', async () => {
     const createIndex = vi.spyOn(Players, 'createIndexAsync');
 
@@ -43,6 +51,36 @@ describe('ensureIndexesAsync', () => {
     await expect(ensureIndexesAsync()).resolves.toBeUndefined();
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('players'));
+  });
+
+  it('warns about the cards rows too, and still makes the players index', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (let i = 0; i < 2; i++) {
+      await Cards.insertAsync({ gameId: 'g', playerId: 'p', userId: 'u', handCards: [] });
+    }
+    const createIndex = vi.spyOn(Players, 'createIndexAsync');
+
+    await expect(ensureIndexesAsync()).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('cards'));
+    expect(createIndex).toHaveBeenCalledWith({ gameId: 1, userId: 1 }, { unique: true });
+  });
+
+  it('makes the cards index when old player rows break theirs', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (let i = 0; i < 2; i++) {
+      await Players.insertAsync({
+        gameId: 'g',
+        userId: 'u',
+        name: 'u',
+        position: { x: -1, y: -1 },
+      });
+    }
+    const createIndex = vi.spyOn(Cards, 'createIndexAsync');
+
+    await ensureIndexesAsync();
+
+    expect(createIndex).toHaveBeenCalledWith({ playerId: 1 }, { unique: true });
   });
 });
 

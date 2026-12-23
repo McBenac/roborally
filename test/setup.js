@@ -11,7 +11,7 @@
 // round trips through Games/Players/Cards/Decks, the same way the app does. Only the
 // operators actually used by both/, collections/ and server/ are implemented (equality,
 // dotted paths, $gt/$gte/$lt/$lte/$ne/$exists/$not/$in, a top-level $or,
-// $set/$inc/$unset/$push on write, sort/skip/limit
+// $set/$inc/$unset/$push on write, $setOnInsert on an upsert, sort/skip/limit
 // and an all-inclusion or all-exclusion `fields` on find) —
 // anything wider throws loudly rather than silently mismatching.
 //
@@ -182,7 +182,8 @@ function sortDocs(docs, spec) {
   });
 }
 
-function applyModifier(doc, modifier) {
+// `inserting` is an upsert's insert, the one write `$setOnInsert` applies to.
+function applyModifier(doc, modifier, { inserting = false } = {}) {
   const hasOperators = Object.keys(modifier).some((k) => k.startsWith('$'));
   if (!hasOperators) {
     // Whole-document replace, Meteor-style: keep _id, replace every other own field.
@@ -195,6 +196,10 @@ function applyModifier(doc, modifier) {
   for (const [op, fields] of Object.entries(modifier)) {
     switch (op) {
       case '$set':
+        for (const [path, value] of Object.entries(fields)) setPath(doc, path, value);
+        break;
+      case '$setOnInsert':
+        if (!inserting) break;
         for (const [path, value] of Object.entries(fields)) setPath(doc, path, value);
         break;
       case '$inc':
@@ -505,7 +510,7 @@ class FakeCollection {
     const base = { ...literalFields };
     const hasOperators = Object.keys(modifier).some((k) => k.startsWith('$'));
     if (hasOperators) {
-      applyModifier(base, modifier);
+      applyModifier(base, modifier, { inserting: true });
     } else {
       Object.assign(base, modifier);
     }

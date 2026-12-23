@@ -193,6 +193,30 @@ describe('the pages', () => {
     expect(panels()).toHaveLength(3);
   });
 
+  // A shared or saved board address, opened before the owner starts: the robots have no
+  // start point yet, and the lobby is where the game is.
+  it('/board/:id sends a game that has not started to its lobby, replacing the entry', async () => {
+    const game = (await insertGame({ started: false, userId: 'them', author: 'them' }))!;
+    await insertPlayer(game._id, { userId: 'them', name: 'them' });
+    await insertPlayer(game._id, { userId: 'me', name: 'me' });
+
+    const router = open(`/board/${game._id}`);
+
+    expect(router.state.location.pathname).toBe(`/games/${game._id}`);
+    expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('/board/:id draws the board when a robot has no start point, with no marker for it', async () => {
+    const game = (await insertGame({ started: true }))!;
+    await insertPlayer(game._id, { userId: 'me', name: 'me', robotId: '0', start: { x: 1, y: 2 } });
+    await insertPlayer(game._id, { userId: 'late', name: 'late' });
+
+    open(`/board/${game._id}`);
+
+    expect(document.getElementById('board')).not.toBeNull();
+    expect(document.querySelectorAll('#board .marker')).toHaveLength(1);
+  });
+
   it("/board/:id puts the owner's join requests in a panel of their own above the card panel", async () => {
     const game = (await insertGame({ started: true, userId: 'me', author: 'me' }))!;
     await insertPlayer(game._id, { userId: 'me', name: 'me', robotId: '0', start: { x: 1, y: 2 } });

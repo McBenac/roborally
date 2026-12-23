@@ -587,12 +587,14 @@ export function Board() {
         <div className="scrapyard" aria-hidden="true" />
         <br />
         {players
-          .filter((player) => player.lives > 0)
+          // `start` is written when the game starts and when a late seat is taken. A robot
+          // without one was never placed, and has no archive to mark.
+          .filter((player) => player.lives > 0 && player.start)
           .map((player) => (
             <div
               key={player._id}
               className={`marker m${player.robotId}`}
-              // `start` is written when the game starts, before a board can be on screen.
+              // Filtered above.
               style={at(position(tileSize, player.start!.x, player.start!.y))}
             >
               <img

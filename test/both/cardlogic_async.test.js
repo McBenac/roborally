@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetFakeCollections } from '../setup.js';
+import { crashAtWrite, resetFakeCollections, writeCount } from '../setup.js';
 import { insertGame, insertPlayer, insertCards, insertDeck } from '../helpers/fixtures.js';
 import {
   autoSubmitIfTimedOut,
   CardLogic,
   forceSubmitStragglersAsync,
   scheduleAutoSubmit,
+  startProgramTimerAsync,
   startTimerIfLastOwingAsync,
 } from '../../both/cardlogic.ts';
 import { GameLogic } from '../../both/gamelogic.ts';
@@ -430,11 +431,12 @@ describe('submitCardsAsync', () => {
 
 // Hand a caller a stale game instance: the real read happens, then another driver's
 // claim lands before the caller gets to write. This is the race every claim closes.
-function claimBehindTheNextRead() {
+// `$set` is what that other driver's claim wrote besides the step.
+function claimBehindTheNextRead($set) {
   const read = Games.findOneAsync.bind(Games);
   vi.spyOn(Games, 'findOneAsync').mockImplementationOnce(async (...args) => {
     const game = await read(...args);
-    await Games.updateAsync(game._id, { $inc: { step: 1 } });
+    await Games.updateAsync(game._id, { ...($set ? { $set } : {}), $inc: { step: 1 } });
     return game;
   });
 }
@@ -478,7 +480,10 @@ describe('submitCardsAsync: the turn is claimed, not just written', () => {
     const game = await insertGame();
     const first = await insertPlayer(game._id);
     await insertPlayer(game._id); // still programming, so `first` would arm the timer
-    await insertCards(first._id, game._id, { handCards: [], chosenCards: [1, 2, 3, 4, 5] });
+    await insertCards(first._id, game._id, {
+      handCards: [1, 2, 3, 4, 5],
+      chosenCards: [1, 2, 3, 4, 5],
+    });
     claimBehindTheNextRead();
 
     await CardLogic.submitCardsAsync(first);
@@ -494,14 +499,140 @@ describe('submitCardsAsync: the turn is claimed, not just written', () => {
   it('a lost end-of-programming claim leaves the turn to whoever won it', async () => {
     const game = await insertGame({ timer: 1, timerStartedAt: new Date() });
     const player = await insertPlayer(game._id);
-    await insertCards(player._id, game._id, { handCards: [], chosenCards: [1, 2, 3, 4, 5] });
+    await insertCards(player._id, game._id, {
+      handCards: [1, 2, 3, 4, 5],
+      chosenCards: [1, 2, 3, 4, 5],
+    });
     const nextPhase = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
-    claimBehindTheNextRead();
+    // The winner is another submit's drive, which stops the clock as it takes the turn.
+    claimBehindTheNextRead({ timer: -1, timerStartedAt: null });
 
     await CardLogic.submitCardsAsync(player);
 
     expect(nextPhase).not.toHaveBeenCalled();
-    expect((await Games.findOneAsync(game._id)).timer).toBe(1);
+    expect((await Games.findOneAsync(game._id)).step).toBe(game.step + 1);
+  });
+
+  // Two last submits a moment apart: the first still counts the second as owing and arms
+  // the clock, and that claim lands between the second's read and its own claim. Nobody
+  // drove the turn until the resume sweep found it a minute later.
+  it('drives the turn when the claim it lost was a clock armed for nobody', async () => {
+    vi.useFakeTimers();
+    const game = await insertGame();
+    const ann = await insertPlayer(game._id, { name: 'ann', userId: 'ann' });
+    const bob = await insertPlayer(game._id, { name: 'bob', userId: 'bob' });
+    await insertCards(ann._id, game._id, { userId: 'ann', handCards: [1, 2, 3, 4, 5] });
+    await insertCards(bob._id, game._id, { userId: 'bob', handCards: [6, 7, 8, 9, 10] });
+    const nextPhase = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+    await CardLogic.markSubmittedAsync(ann);
+    const seenByAnn = await Games.findOneAsync(game._id); // bob still owes
+    await CardLogic.markSubmittedAsync(bob);
+    const read = Games.findOneAsync.bind(Games);
+    vi.spyOn(Games, 'findOneAsync').mockImplementationOnce(async (...args) => {
+      const stale = await read(...args);
+      await startProgramTimerAsync(seenByAnn);
+      return stale;
+    });
+
+    await CardLogic.driveAfterSubmitAsync(game._id);
+
+    expect(nextPhase).toHaveBeenCalledTimes(1);
+    expect(nextPhase).toHaveBeenCalledWith(game._id);
+    const gameDoc = await Games.findOneAsync(game._id);
+    expect(gameDoc.timer).toBe(-1);
+    expect(gameDoc.timerStartedAt).toBeNull();
+    // The clock ann armed runs out on a turn already under way and does nothing.
+    await vi.advanceTimersByTimeAsync(GameLogic.TIMER * 1000 + 2500 + 10);
+    expect(nextPhase).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('markSubmittedAsync: a submit cut short or sent twice keeps every card', () => {
+  const HAND = [10, 11, 12, 13, 14, 15, 16, 17, 18];
+
+  // Every card the player held, in hand or register: each id exactly once.
+  async function heldCards(playerId) {
+    const { handCards, chosenCards } = await Cards.findOneAsync({ playerId });
+    return [...handCards, ...chosenCards].filter((c) => c >= 0).sort((a, b) => a - b);
+  }
+
+  async function seat(cards) {
+    const game = await insertGame();
+    const player = await insertPlayer(game._id, { chosenCardsCnt: 5 });
+    await insertPlayer(game._id, { userId: 'other' }); // still programming
+    await insertCards(player._id, game._id, cards);
+    return player;
+  }
+
+  // A full program, then the timeout's case: nothing programmed, five random registers.
+  const PROGRAMS = [
+    ['a full program', { handCards: HAND, chosenCards: [10, 11, 12, 13, 14] }],
+    ['an empty program', { handCards: HAND, chosenCards: [-1, -1, -1, -1, -1] }],
+  ];
+
+  it.each(PROGRAMS)('a retry after a crash at any write keeps %s whole', async (_label, cards) => {
+    // How many writes a clean submit makes: every one of them is a place to crash.
+    const clean = await seat(cards);
+    const before = writeCount();
+    await CardLogic.markSubmittedAsync(clean);
+    const writes = writeCount() - before;
+    expect(writes).toBeGreaterThan(0);
+
+    for (const when of ['before', 'after']) {
+      for (let n = 1; n <= writes; n++) {
+        resetFakeCollections();
+        const player = await seat(cards);
+        crashAtWrite(writeCount() + n, when);
+        await expect(CardLogic.markSubmittedAsync(player)).rejects.toThrow();
+        crashAtWrite(null);
+        const cut = await Cards.findOneAsync({ playerId: player._id });
+
+        // The reconnect's playCards, or the timeout's force-submit, reads the player again.
+        await CardLogic.markSubmittedAsync(await Players.findOneAsync(player._id));
+
+        const { chosenCards } = await Cards.findOneAsync({ playerId: player._id });
+        expect(await heldCards(player._id)).toEqual(HAND);
+        expect(chosenCards.every((c) => c >= 0)).toBe(true);
+        // The registers the cut-short submit wrote are the ones the retry plays.
+        if (when === 'after') expect(chosenCards).toEqual(cut.chosenCards);
+        expect((await Players.findOneAsync(player._id)).submitted).toBe(true);
+      }
+    }
+  });
+
+  // Two tabs, or the client's timer-0 submit beside the server's: the second reads the
+  // cards after the first has taken the registers out of the hand.
+  it.each(PROGRAMS)(
+    'a second submit behind the first one’s card write keeps %s whole',
+    async (_label, cards) => {
+      const player = await seat(cards);
+      const write = Cards.updateAsync.bind(Cards);
+      let second;
+      vi.spyOn(Cards, 'updateAsync').mockImplementationOnce(async (...args) => {
+        const written = await write(...args);
+        second = await CardLogic.markSubmittedAsync(await Players.findOneAsync(player._id));
+        return written;
+      });
+
+      const first = await CardLogic.markSubmittedAsync(player);
+
+      expect([first, second].filter(Boolean)).toHaveLength(1);
+      expect(await heldCards(player._id)).toEqual(HAND);
+      const { chosenCards } = await Cards.findOneAsync({ playerId: player._id });
+      expect(chosenCards.every((c) => c >= 0)).toBe(true);
+    }
+  );
+
+  it('only one of two concurrent submits for the same player takes it', async () => {
+    const player = await seat({ handCards: HAND, chosenCards: [10, 11, 12, 13, 14] });
+
+    const results = await Promise.all([
+      CardLogic.markSubmittedAsync(player),
+      CardLogic.markSubmittedAsync(player),
+    ]);
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await heldCards(player._id)).toEqual(HAND);
   });
 });
 

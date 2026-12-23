@@ -3875,6 +3875,8 @@ describe('togglePowerDown', () => {
 });
 
 describe('addMessage', () => {
+  beforeEach(() => insertGame({ _id: 'g1' }));
+
   it('refuses an anonymous caller', async () => {
     logout();
     await expect(call('addMessage', { message: 'hi', gameId: 'g' })).rejects.toMatchObject({
@@ -3891,6 +3893,19 @@ describe('addMessage', () => {
     const chat = await Chat.findOneAsync({ gameId: 'g1' });
     expect(chat).toMatchObject({ message: 'hello', gameId: 'g1', userId: user._id, author: 'Ben' });
     expect(chat.submitted).toBeTypeOf('number');
+  });
+
+  it('refuses a game that does not exist, and keeps the lobby open', async () => {
+    await loginAs({ profile: { name: 'Ben' } });
+
+    await expect(call('addMessage', { message: 'hi', gameId: 'gone' })).rejects.toMatchObject({
+      error: 404,
+      reason: 'This game no longer exists.',
+    });
+    expect(await Chat.find().countAsync()).toBe(0);
+
+    await call('addMessage', { message: 'hi', gameId: 'global' });
+    expect(await Chat.find().countAsync()).toBe(1);
   });
 
   it('stores the message trimmed', async () => {

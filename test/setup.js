@@ -10,7 +10,7 @@
 // stub: CardLogic/GameLogic/GameState tests drive genuine read-mutate-updateAsync
 // round trips through Games/Players/Cards/Decks, the same way the app does. Only the
 // operators actually used by both/, collections/ and server/ are implemented (equality,
-// dotted paths, $gt/$gte/$lt/$lte/$ne/$exists/$not/$in, a top-level $or,
+// an array matched whole, dotted paths, $gt/$gte/$lt/$lte/$ne/$exists/$not/$in, a top-level $or,
 // $set/$inc/$unset/$push on write, sort/skip/limit
 // and an all-inclusion or all-exclusion `fields` on find) —
 // anything wider throws loudly rather than silently mismatching.
@@ -22,6 +22,7 @@
 // handlers rather than a reimplementation of them.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { isDeepStrictEqual } from 'node:util';
 
 function getPath(obj, path) {
   return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -117,6 +118,13 @@ function matchesCondition(values, cond) {
   // the guarded `timer: 0` write in both/cardlogic.ts pins `timerStartedAt` this way.
   if (cond instanceof Date) {
     return some((v) => v instanceof Date && v.getTime() === cond.getTime());
+  }
+  // An array matches an array field equal to it element for element, in order, or one that
+  // holds such an array, as in Mongo. The removal of a cards row in both/methods/games.ts
+  // takes the row only while its hand is the one it read.
+  if (Array.isArray(cond)) {
+    const equal = (v) => isDeepStrictEqual(v, cond);
+    return some((v) => equal(v) || (Array.isArray(v) && v.some(equal)));
   }
   if (cond && typeof cond === 'object' && !Array.isArray(cond)) {
     return Object.entries(cond).every(([op, opVal]) => {

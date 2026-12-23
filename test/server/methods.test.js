@@ -3278,6 +3278,33 @@ describe('dismissPlayer', () => {
     expect(await seatOf(game._id, 'cat')).toBeUndefined();
   });
 
+  // The removal reads bob's hand while it is still empty, and a deal writes his new one before
+  // the removal takes the row: the hand that goes back is the one the row holds by then.
+  it('returns the hand a deal wrote between its read of the row and its removal', async () => {
+    const game = await ownedGame({ bob: { damage: 0 } });
+    const bob = await seatOf(game._id, 'bob');
+    await insertCards(bob._id, game._id, { userId: 'bob', handCards: [] });
+    await insertDeck(game._id, { cards: Array.from({ length: 84 }, (_, i) => i) });
+    const read = Cards.findOneAsync.bind(Cards);
+    let dealt = false;
+    vi.spyOn(Cards, 'findOneAsync').mockImplementation(async (selector, ...rest) => {
+      const found = await read(selector, ...rest);
+      if (!dealt && selector?.userId === 'bob') {
+        dealt = true;
+        await CardLogic.dealCardsAsync(game, bob);
+      }
+      return found;
+    });
+
+    await dismiss(game._id, 'bob');
+
+    expect(dealt).toBe(true);
+    expect(await seatOf(game._id, 'bob')).toBeUndefined();
+    expect(await Cards.find({ userId: 'bob' }).countAsync()).toBe(0);
+    const deck = (await Decks.findOneAsync({ gameId: game._id })).cards;
+    expect([...deck].sort((a, b) => a - b)).toEqual(Array.from({ length: 84 }, (_, i) => i));
+  });
+
   // Both removals read bob's hand; only the one whose remove took the `Cards` row may give it
   // back, and the other does nothing at all.
   it('returns the hand once when the player leaves at the same moment', async () => {

@@ -1,5 +1,6 @@
 import './config.ts';
 import { createMethod } from 'meteor/jam:method';
+import type { Mongo } from 'meteor/mongo';
 import { BoardBox } from '../board_box.ts';
 import { CardLogic, startTimerIfLastOwingAsync } from '../cardlogic.ts';
 import { isRoundSeconds } from '../clock.ts';
@@ -10,7 +11,7 @@ import { isRobotShape, ROBOT_SHAPE_NAMES } from '../robotShapes.ts';
 import type { Doc } from '../schemas/infer.ts';
 import { checkArgsWith, schemas } from '../schemas/methods.ts';
 import { freeSeats, openSeats, seatLimit } from '../seats.ts';
-import { Cards } from '../../collections/cards.ts';
+import { Cards, type CardDoc } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
 import { changeDeckCardsAsync } from '../../collections/deck.ts';
 import { Games, type Game } from '../../collections/games.ts';
@@ -188,11 +189,10 @@ export async function removePlayerAsync(
   const { _id: gameId } = game;
   // Return any held cards to the deck before removing
   if (game.started) {
-    const playerCards = await Cards.findOneAsync({ gameId, userId: player.userId });
+    const playerCards = await takeCardsRowAsync(gameId, player.userId);
+    // Another removal took the row first, and goes on in this one's place.
+    if (playerCards === false) return;
     if (playerCards) {
-      // The claim on this player: of two removals that read the hand (a leave beside the
-      // owner's X), only the one whose remove took the row goes on.
-      if ((await Cards.removeAsync(playerCards._id)) === 0) return;
       // Each card once: a card placed in a register stays in the hand until the submit,
       // and a locked register holds one the hand does not. EMPTY slots are no cards.
       const held = new Set(
@@ -257,6 +257,27 @@ export async function removePlayerAsync(
       console.error(`could not drive game ${gameId} on after a leave`, err)
     );
   }
+}
+
+// The player's cards row, removed only while it holds the hand and the registers it was read
+// with, so the cards that go back are the ones it held when it went: a deal that writes the
+// hand between the read and the removal makes the removal read the row again, a few times.
+// The row as it went, or null when the player had none. False when the row went under this
+// removal: that is the claim on the player, and of two removals that read the hand (a leave
+// beside the owner's X), only the one whose remove took the row goes on.
+const CARDS_ROW_TRIES = 3;
+async function takeCardsRowAsync(gameId: string, userId: string) {
+  let playerCards = await Cards.findOneAsync({ gameId, userId });
+  if (!playerCards) return null;
+  for (let tries = 0; tries < CARDS_ROW_TRIES; tries++) {
+    const { _id, handCards, chosenCards }: CardDoc = playerCards;
+    // An array in a selector matches the field whole; the types only know the element form.
+    const asRead = { _id, handCards, chosenCards } as Mongo.Selector<CardDoc>;
+    if ((await Cards.removeAsync(asRead)) > 0) return playerCards;
+    playerCards = await Cards.findOneAsync(_id);
+    if (!playerCards) return false;
+  }
+  throw new Meteor.Error(409, 'The cards moved while the player was being removed. Try again.');
 }
 
 // The ending of a game everyone left, or that the owner's removal left with one living player

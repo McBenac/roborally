@@ -73,6 +73,20 @@ describe('selector equality', () => {
     expect(await tags({ at: { $lte: 0 } })).toEqual(['number']);
     expect(await tags({ at: { $gte: 0 } })).toEqual(['number']);
   });
+
+  // The removal of a cards row in both/methods/games.ts takes the row only while it holds the
+  // hand it was read with.
+  it('matches an array whole, element for element and in order', async () => {
+    await docs.insertAsync({ tag: 'hand', cards: [3, 1, 2] });
+    await docs.insertAsync({ tag: 'empty', cards: [] });
+    await docs.insertAsync({ tag: 'nested', cards: [[3, 1, 2], [4]] });
+    const tags = async (selector) => (await docs.find(selector).fetchAsync()).map((d) => d.tag);
+
+    expect(await tags({ cards: [3, 1, 2] })).toEqual(['hand', 'nested']);
+    expect(await tags({ cards: [] })).toEqual(['empty']);
+    expect(await tags({ cards: [1, 2, 3] })).toEqual([]);
+    expect(await tags({ cards: [3, 1] })).toEqual([]);
+  });
 });
 
 describe('$in and $or', () => {

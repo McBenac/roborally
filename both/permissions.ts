@@ -32,16 +32,20 @@ export async function checkNameAsync(name: string, exceptUserId?: string) {
   return trimmed;
 }
 
+// The mailer splits `evil@evil.com, a@allowed.com` in two and sends the verification link to
+// both, so anything that is not one plain address is refused.
+const ONE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
+
 // The sign-up allowlist (`ALLOWED_EMAILS` / `ALLOWED_DOMAINS`), also asked of a user's own
 // email change so the gate cannot be walked around afterwards. Both lists empty lets anyone
 // in. The address is lowercased and the settings compared as written, so an uppercase entry
-// in settings never matches; the domain is what follows the last @, so an address holding
-// two cannot smuggle an allowed one in. Private settings: on the client this says yes.
+// in settings never matches. Private settings: on the client this says yes to any one address.
 export function isAllowedEmail(address: string) {
+  if (!ONE_ADDRESS.test(address)) return false;
   const allowedEmails: unknown[] = Meteor.settings?.ALLOWED_EMAILS || [];
   const allowedDomains: unknown[] = Meteor.settings?.ALLOWED_DOMAINS || [];
   if (allowedEmails.length === 0 && allowedDomains.length === 0) return true;
-  const domain = address.slice(address.lastIndexOf('@') + 1);
+  const domain = address.slice(address.indexOf('@') + 1);
   return (
     allowedEmails.includes(address.toLowerCase()) || allowedDomains.includes(domain.toLowerCase())
   );

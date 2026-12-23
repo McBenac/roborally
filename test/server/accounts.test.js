@@ -109,10 +109,23 @@ describe('validateNewUser — registration allowlist', () => {
     expect(() => newUser(withEmail('attacker@example.com.evil.net'))).toThrow();
   });
 
-  it('takes the domain after the last @, so an address with two cannot smuggle one in', async () => {
-    const { newUser } = await configure({ ALLOWED_DOMAINS: ['example.com'] });
+  it('refuses anything but one plain address, so a second one cannot smuggle itself in', async () => {
+    const byDomain = await configure({ ALLOWED_DOMAINS: ['example.com'] });
+    for (const address of [
+      '"a@example.com"@evil.net',
+      'evil@evil.net, a@example.com',
+      'evil@evil.net,a@example.com',
+      'evil@evil.net;a@example.com',
+      'evil@evil.net a@example.com',
+      '<evil@evil.net> a@example.com',
+      'example.com',
+    ]) {
+      expect(() => byDomain.newUser(withEmail(address)), address).toThrow("isn't allowed");
+    }
+    expect(byDomain.newUser(withEmail("o'neil+robots@example.com"))).toBe(true);
 
-    expect(() => newUser(withEmail('"a@example.com"@evil.net'))).toThrow();
+    const open = await configure();
+    expect(() => open.newUser(withEmail('evil@evil.net, a@example.com'))).toThrow("isn't allowed");
   });
 
   it('lowercases the address before comparing, so the settings must be lowercase', async () => {

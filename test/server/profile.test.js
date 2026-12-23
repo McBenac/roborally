@@ -12,6 +12,7 @@ import {
   runStartup,
   setSettings,
 } from '../setup.js';
+import { setAdminsAtStartup } from '../../both/permissions.ts';
 import { Chat } from '../../collections/chat.ts';
 import { Games } from '../../collections/games.ts';
 import { Highscores } from '../../collections/highscores.ts';
@@ -191,6 +192,17 @@ describe('updateProfile — the email', () => {
     expect((await stored('ben')).emails[0].address).toBe('benjamin@example.com');
   });
 
+  // A listed address is claimed by signing up with it: with VERIFY_EMAILS off nothing proves
+  // who owns it, and the next restart would make the account an admin.
+  it('leaves a player unable to take a listed address', async () => {
+    setSettings({ ADMIN_EMAILS: ['boss@example.com'] });
+
+    await expect(update({ email: 'Boss@example.com', password: 'secret1' })).rejects.toMatchObject({
+      error: 403,
+    });
+    expect((await stored('ben')).emails[0].address).toBe('ben@example.com');
+  });
+
   it('writes neither field when the email is refused', async () => {
     await expect(
       update({ name: 'Benjamin', email: 'benjamin@example.com', password: 'guess' })
@@ -213,6 +225,9 @@ describe('updateProfile — the email', () => {
 });
 
 describe('updateProfile — an admin', () => {
+  // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+  beforeEach(() => setAdminsAtStartup(['ben']));
+
   it('cannot move off ADMIN_EMAILS', async () => {
     setSettings({ ADMIN_EMAILS: ['ben@example.com'] });
 

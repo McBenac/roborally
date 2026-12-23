@@ -17,6 +17,7 @@ vi.mock('../../client/helper/modalDialogs.ts', async (importOriginal) => ({
 
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { GameState } from '../../both/gamestate.ts';
+import { setAdminsAtStartup } from '../../both/permissions.ts';
 import { modalAlert, modalConfirm } from '../../client/helper/modalDialogs.ts';
 import { AdminGames, AdminPlayers } from '../../client/views/admin/AdminGames.ts';
 import { AdminUsers } from '../../client/views/admin/AdminUsers.ts';
@@ -60,6 +61,8 @@ beforeEach(async () => {
   resetFakeCollections();
   setSubscriptionsLoading(false);
   setSettings({ ADMIN_EMAILS: ['admin@example.com'] });
+  // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+  setAdminsAtStartup(['admin']);
   logout();
   await loginAs(ADMIN);
   await AdminUsers.insertAsync(ADMIN);

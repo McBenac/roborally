@@ -6,6 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { setAdminsAtStartup } from '../../both/permissions.ts';
 import { AdminGames, AdminPlayers } from '../../client/views/admin/AdminGames.ts';
 import { AdminUsers } from '../../client/views/admin/AdminUsers.ts';
 import { routes } from '../../client/views/router.tsx';
@@ -44,6 +45,8 @@ beforeEach(async () => {
   resetFakeCollections();
   setSubscriptionsLoading(false);
   setSettings({ ADMIN_EMAILS: ['admin@example.com'] });
+  // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+  setAdminsAtStartup(['admin']);
   logout();
   await loginAs(ADMIN);
   await AdminUsers.insertAsync(ADMIN);

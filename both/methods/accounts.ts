@@ -2,6 +2,7 @@ import './config.ts';
 import { createMethod } from 'meteor/jam:method';
 import { buildHighscoresAsync } from '../gamestate.ts';
 import {
+  adminEmails,
   checkNameAsync,
   getUsername,
   isAdminUser,
@@ -72,8 +73,9 @@ export const resendVerificationEmail = createMethod({
 // breaks today's rule never blocks an email change. A new email asks more, because it is the
 // way into the account: the current password (an open session must not be enough to take an
 // account over), the sign-up allowlist (or the gate could be walked around afterwards), free
-// across accounts, never an admin's way off ADMIN_EMAILS, and — under VERIFY_EMAILS — a
-// verification email, without which the next sign-in would be refused.
+// across accounts, never a player's way onto ADMIN_EMAILS nor an admin's way off it, and —
+// under VERIFY_EMAILS — a verification email, without which the next sign-in would be
+// refused.
 export const updateProfile = createMethod({
   name: 'updateProfile',
   // It checks a password, so it is a way to guess one.
@@ -107,6 +109,12 @@ export const updateProfile = createMethod({
       }
       if (!isAllowedEmail(newAddress)) {
         throw new Meteor.Error(403, "That email isn't allowed on this server.");
+      }
+      // A listed address is claimed by signing up with it, not by editing a profile: with
+      // VERIFY_EMAILS off nothing would prove the new holder owns it, and the next restart
+      // would make them an admin. An admin may still move between listed addresses.
+      if (!isAdminUser(user) && adminEmails().includes(newAddress.toLowerCase())) {
+        throw new Meteor.Error(403, 'That email is reserved for an admin on this server.');
       }
       // @types/meteor still types it as synchronous; in Meteor 3 it returns a promise.
       const holder = await Accounts.findUserByEmail(newAddress);

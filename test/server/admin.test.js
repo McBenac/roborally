@@ -13,7 +13,7 @@ import {
   runStartup,
   setSettings,
 } from '../setup.js';
-import { adminEmails, isAdminUser } from '../../both/permissions.ts';
+import { adminEmails, isAdminUser, setAdminsAtStartup } from '../../both/permissions.ts';
 import { Chat } from '../../collections/chat.ts';
 import { Games } from '../../collections/games.ts';
 import { Highscores } from '../../collections/highscores.ts';
@@ -23,7 +23,9 @@ import { buildHighscores } from '../../server/highscores.ts';
 import { insertGame, insertPlayer } from '../helpers/fixtures.js';
 
 const call = (name, ...args) => Meteor.callAsync(name, ...args);
+// One account, `ben`, whatever addresses it is given.
 const withEmails = (...emails) => ({
+  _id: 'ben',
   emails: emails.map((e) => (typeof e === 'string' ? { address: e, verified: false } : e)),
 });
 
@@ -69,7 +71,11 @@ describe('adminEmails', () => {
 });
 
 describe('isAdminUser', () => {
-  beforeEach(() => setSettings({ ADMIN_EMAILS: ['ben@example.com'] }));
+  beforeEach(() => {
+    setSettings({ ADMIN_EMAILS: ['ben@example.com'] });
+    // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+    setAdminsAtStartup(['ben']);
+  });
 
   it('says yes for a listed address, whatever its case on either side', () => {
     expect(isAdminUser(withEmails('ben@example.com'))).toBe(true);
@@ -95,6 +101,7 @@ describe('isAdminUser', () => {
   });
 
   it('accepts an unverified address while VERIFY_EMAILS is off', async () => {
+    await Meteor.users.insertAsync(withEmails('ben@example.com'));
     await configure({ ADMIN_EMAILS: ['ben@example.com'], VERIFY_EMAILS: false });
     expect(isAdminUser(withEmails('ben@example.com'))).toBe(true);
   });
@@ -111,6 +118,42 @@ describe('isAdminUser', () => {
   });
 });
 
+// With VERIFY_EMAILS off nothing proves that whoever signs up with a listed address owns it,
+// so only the accounts that held one when the server started are admins.
+describe('admin rights while VERIFY_EMAILS is off', () => {
+  const ben = () => Meteor.users.findOneAsync('ben');
+  const insertBen = () =>
+    Meteor.users.insertAsync({ _id: 'ben', emails: [{ address: 'ben@example.com' }] });
+
+  it('go to an account that held a listed address at startup', async () => {
+    await insertBen();
+    await configure({ ADMIN_EMAILS: ['ben@example.com'] });
+
+    expect(isAdminUser(await ben())).toBe(true);
+  });
+
+  it('wait for the next restart for an account that registers a listed address later', async () => {
+    await configure({ ADMIN_EMAILS: ['ben@example.com'] });
+    await insertBen();
+
+    expect(isAdminUser(await ben())).toBe(false);
+    await loginAs('ben');
+    expect(await call('isAdmin')).toBe(false);
+
+    await runStartup();
+
+    expect(isAdminUser(await ben())).toBe(true);
+  });
+
+  it('still need the address to be listed', async () => {
+    await insertBen();
+    await configure({ ADMIN_EMAILS: ['ben@example.com'] });
+    setSettings({ ADMIN_EMAILS: ['ann@example.com'] });
+
+    expect(isAdminUser(await ben())).toBe(false);
+  });
+});
+
 describe('isAdmin method', () => {
   beforeEach(() => setSettings({ ADMIN_EMAILS: ['ben@example.com'] }));
 
@@ -124,7 +167,8 @@ describe('isAdmin method', () => {
   });
 
   it('answers true for an admin', async () => {
-    await loginAs({ emails: [{ address: 'ben@example.com', verified: true }] });
+    const admin = await loginAs({ emails: [{ address: 'ben@example.com', verified: true }] });
+    setAdminsAtStartup([admin._id]);
     expect(await call('isAdmin')).toBe(true);
   });
 });
@@ -164,6 +208,9 @@ const ADMIN_EMAIL = 'admin@example.com';
 
 async function asAdmin(extraAdmins = []) {
   setSettings({ ADMIN_EMAILS: [ADMIN_EMAIL, ...extraAdmins] });
+  // With VERIFY_EMAILS off, admins are the accounts listed when the server started. Each
+  // account here is named after its address: `carl@example.com` is `carl`.
+  setAdminsAtStartup(['admin', ...extraAdmins.map((address) => address.split('@')[0])]);
   return loginAs({
     _id: 'admin',
     profile: { name: 'admin' },
@@ -673,9 +720,10 @@ describe('adminCreateUser', () => {
   const byEmail = (address) => Accounts.findUserByEmail(address);
 
   // The real startup block, so `onCreateUser` and the allowlist hook are both live.
+  // The admin's account first, so startup finds it.
   async function asAdminWith(settings = {}) {
-    await configure({ ADMIN_EMAILS: [ADMIN_EMAIL], ...settings });
     await loginAs({ _id: 'admin', emails: [{ address: ADMIN_EMAIL, verified: true }] });
+    await configure({ ADMIN_EMAILS: [ADMIN_EMAIL], ...settings });
   }
 
   it('refuses an anonymous caller and a player, and creates nothing', async () => {

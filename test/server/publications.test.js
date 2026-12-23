@@ -23,6 +23,7 @@ import { Highscores } from '../../collections/highscores.ts';
 import { JoinRequests } from '../../collections/joinRequests.ts';
 import { Players } from '../../collections/players.ts';
 import { GameState } from '../../both/gamestate.ts';
+import { setAdminsAtStartup } from '../../both/permissions.ts';
 import { markBooted } from '../../server/boot.ts';
 import { insertGame, insertPlayer } from '../helpers/fixtures.js';
 
@@ -341,7 +342,11 @@ describe('adminUsers', () => {
     return { sent, ready, returned };
   }
 
-  beforeEach(() => setSettings({ ADMIN_EMAILS: ['admin@example.com'] }));
+  beforeEach(() => {
+    setSettings({ ADMIN_EMAILS: ['admin@example.com'] });
+    // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+    setAdminsAtStartup(['admin']);
+  });
   afterEach(() => setSettings());
 
   it('sends nothing to a logged-out subscriber, and says it is ready', async () => {
@@ -434,7 +439,11 @@ describe('adminUsers', () => {
 describe('adminGames', () => {
   const ADMIN = { _id: 'admin', emails: [{ address: 'admin@example.com', verified: true }] };
 
-  beforeEach(() => setSettings({ ADMIN_EMAILS: ['admin@example.com'] }));
+  beforeEach(() => {
+    setSettings({ ADMIN_EMAILS: ['admin@example.com'] });
+    // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+    setAdminsAtStartup(['admin']);
+  });
   afterEach(() => setSettings());
 
   // A running game as the turn chain leaves it, with the bookkeeping no browser should get.

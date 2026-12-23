@@ -15,6 +15,7 @@ vi.mock('../../client/helper/modalDialogs.ts', async (importOriginal) => ({
 }));
 
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { setAdminsAtStartup } from '../../both/permissions.ts';
 import { modalAlert, modalConfirm } from '../../client/helper/modalDialogs.ts';
 import { AdminUsers } from '../../client/views/admin/AdminUsers.ts';
 import { routes } from '../../client/views/router.tsx';
@@ -55,6 +56,8 @@ beforeEach(async () => {
   resetAccounts();
   setSubscriptionsLoading(false);
   setSettings({ ADMIN_EMAILS: ['admin@example.com', 'carl@example.com'] });
+  // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+  setAdminsAtStartup(['admin', 'carl']);
   logout();
   await loginAs(ADMIN);
   await seat(ADMIN);

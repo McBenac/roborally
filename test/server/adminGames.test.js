@@ -6,6 +6,7 @@ import '../helpers/server.js';
 import { loginAs, logout, resetAccounts, resetFakeCollections, setSettings } from '../setup.js';
 import { insertCards, insertDeck, insertGame, insertPlayer } from '../helpers/fixtures.js';
 import { GameState } from '../../both/gamestate.ts';
+import { setAdminsAtStartup } from '../../both/permissions.ts';
 import { Cards } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
@@ -29,6 +30,8 @@ const ranking = async (type) =>
 
 async function asAdmin() {
   setSettings({ ADMIN_EMAILS: [ADMIN_EMAIL] });
+  // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+  setAdminsAtStartup(['admin']);
   return loginAs({
     _id: 'admin',
     profile: { name: 'admin' },

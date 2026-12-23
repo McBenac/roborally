@@ -62,17 +62,28 @@ export function adminEmails(): string[] {
   return list.filter((a): a is string => typeof a === 'string').map((a) => a.toLowerCase());
 }
 
-// Admin rights belong to an address, not to an account: any address on the user that is in
-// `ADMIN_EMAILS`. With VERIFY_EMAILS on it must also be verified — the same trust the login
-// gate in server/accounts.ts asks for. Read per call, so a settings change needs no restart
-// of anything that cached it.
+// The accounts that held a listed address when the server started, set by the startup block
+// in server/accounts.ts. Empty before it has run, and always on the client.
+let adminsAtStartup = new Set<string>();
+
+export function setAdminsAtStartup(userIds: Iterable<string>) {
+  adminsAtStartup = new Set(userIds);
+}
+
+// Admin rights follow an address in `ADMIN_EMAILS`: any address on the user that is listed.
+// With VERIFY_EMAILS on it must also be verified — the same trust the login gate in
+// server/accounts.ts asks for. With it off, nothing proves that whoever registers a listed
+// address owns it, so the account must also have held a listed address when the server
+// started; one registered later gets the rights at the next restart, as a change to
+// ADMIN_EMAILS itself does.
 export function isAdminUser(user: Meteor.User | null | undefined) {
   const admins = adminEmails();
   if (!user || admins.length === 0) return false;
   const mustBeVerified = !!Accounts._options.sendVerificationEmail;
-  return (user.emails ?? []).some(
+  const listed = (user.emails ?? []).some(
     (email) => admins.includes(email.address.toLowerCase()) && (email.verified || !mustBeVerified)
   );
+  return listed && (mustBeVerified || adminsAtStartup.has(user._id));
 }
 
 // Set only around an admin's `Accounts.createUserAsync`, so the sign-up allowlist in

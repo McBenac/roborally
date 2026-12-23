@@ -17,6 +17,7 @@ import {
   displayNameFromEmail,
   getUsername,
   isAllowedEmail,
+  setAdminsAtStartup,
 } from '../both/permissions.ts';
 
 // accounts-base's `setupUsersCollection` installs an allow rule that lets a logged-in
@@ -102,18 +103,27 @@ Meteor.startup(async () => {
     return user;
   });
 
-  // A listed address with no account yet is up for grabs: whoever registers it first is an
-  // admin, and with VERIFY_EMAILS off nothing proves they own it. `warn`, not `log`, so a
-  // production server says it too.
+  // The accounts that hold a listed address now. With VERIFY_EMAILS off only these are admins
+  // until the next restart (isAdminUser in both/permissions.ts). A listed address with no
+  // account yet is named, `warn` and not `log` so a production server says it too.
+  const adminIds: string[] = [];
   for (const address of adminEmails()) {
     // Case-insensitive, as sign-up's own duplicate check is. @types/meteor still types it
     // as synchronous; in Meteor 3 it returns a promise.
-    if (!(await Accounts.findUserByEmail(address))) {
+    const holder = await Accounts.findUserByEmail(address);
+    if (holder) {
+      adminIds.push(holder._id);
+    } else if (Accounts._options.sendVerificationEmail) {
       console.warn(
-        `ADMIN_EMAILS lists ${address}, which has no account yet. Whoever registers it first becomes an admin — sign up with it now.`
+        `ADMIN_EMAILS lists ${address}, which has no account yet. Whoever registers and verifies it becomes an admin.`
+      );
+    } else {
+      console.warn(
+        `ADMIN_EMAILS lists ${address}, which has no account yet. An account registered with it becomes an admin at the next restart.`
       );
     }
   }
+  setAdminsAtStartup(adminIds);
 
   // Usernames have been unique since 2026-11. A repeat from before stays until an admin
   // renames it on the user manager; this names each one.

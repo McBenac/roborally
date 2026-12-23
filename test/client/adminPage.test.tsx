@@ -7,6 +7,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { setAdminsAtStartup } from '../../both/permissions.ts';
 import { routes } from '../../client/views/router.tsx';
 import { loginAs, logout, resetFakeCollections, setSettings } from '../setup.js';
 import { setSubscriptionsLoading } from '../stubs/react-meteor-data.js';
@@ -20,6 +21,8 @@ beforeEach(() => {
   // The chat scrolls its message list on mount; jsdom has no scrollTo.
   Element.prototype.scrollTo = () => {};
   setSettings({ ADMIN_EMAILS: ['admin@example.com'] });
+  // With VERIFY_EMAILS off, admins are the accounts listed when the server started.
+  setAdminsAtStartup(['admin']);
   logout();
 });
 afterEach(() => {

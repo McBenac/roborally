@@ -74,9 +74,11 @@ networks:
 The image is a production Meteor bundle, so it reads its settings from `METEOR_SETTINGS` as above.
 `docker-compose.yml` in the repo is the same file.
 
-`ADMIN_EMAILS` lists the addresses that get the admin screens. Sign up with your address before you add
-it: whoever registers a listed address first becomes an admin, and the server logs a warning at startup
-for each listed address that has no account yet.
+`ADMIN_EMAILS` lists the addresses that get the admin screens. Sign up with your address, then add it and
+restart. With `VERIFY_EMAILS` off, the rights go only to accounts that held a listed address when the
+server started, so an address registered later gets them at the next restart; with it on, a listed address
+gets them once it is verified. Players cannot change their own email to a listed address, and the server
+logs a warning at startup for each listed address that has no account yet.
 
 ## development
 

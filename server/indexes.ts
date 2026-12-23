@@ -17,9 +17,9 @@ export async function ensureIndexesAsync() {
         'Remove the second player row of each account seated twice in a game and restart.'
     );
   }
-  // One cards row per seat. A join writes it as an upsert on `playerId` (`cardsRowAsync` in
-  // both/methods/games.ts), and only a unique index keeps two upserts at once from both
-  // inserting. Built or refused on its own, as above.
+  // One cards row per seat. A join and the deal write it as an upsert on `playerId`
+  // (`writeCardsRowAsync` in collections/players.ts), and only a unique index keeps two
+  // upserts at once from both inserting. Built or refused on its own, as above.
   try {
     await Cards.createIndexAsync({ playerId: 1 }, { unique: true });
   } catch (error) {

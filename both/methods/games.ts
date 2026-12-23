@@ -19,7 +19,12 @@ import {
   JoinRequests,
   joinRequestId,
 } from '../../collections/joinRequests.ts';
-import { newCardsDoc, newPlayerDoc, Players, type Player } from '../../collections/players.ts';
+import {
+  newPlayerDoc,
+  Players,
+  writeCardsRowAsync,
+  type Player,
+} from '../../collections/players.ts';
 
 // The lobby and lifecycle surface: making a game, sitting down at one, leaving it,
 // cancelling it, choosing its board and its options, starting it, asking for a seat once it
@@ -52,7 +57,7 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
   if (seated) {
     // A join cut off between its two writes left the player row alone. The next try writes
     // the other, or the player would have no hand to be dealt.
-    await cardsRowAsync(gameId, seated._id, user!._id);
+    await writeCardsRowAsync(gameId, seated._id, user!._id);
     await game.chatAsync(joinedLine(author), gameId);
   } else {
     // A seat in a started game goes through a request the owner answers, and the deal, or the
@@ -89,17 +94,6 @@ function startUnderWay(game: Game) {
   return game.lastStepAt != null && Date.now() - game.lastStepAt.getTime() < START_CLAIM_MS;
 }
 
-// The seat's cards row, written once however many joins for the account run at once: an
-// upsert on `playerId`, which the unique index of server/indexes.ts keeps to one row. The
-// selector gives the row its `playerId`.
-async function cardsRowAsync(gameId: string, playerId: string, userId: string) {
-  const { chosenCards, handCards } = newCardsDoc(gameId, playerId, userId);
-  await Cards.upsertAsync(
-    { playerId },
-    { $setOnInsert: { gameId, userId, chosenCards, handCards } }
-  );
-}
-
 // The seat itself, checked again once every row of the join is written: the checks above read
 // the game before the seat was there. A claim on the game since then moves `step` — the
 // start's claim, which comes before the start reads its players, so a seat written after it
@@ -117,7 +111,7 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
     if (isDuplicateKey(error)) return;
     throw error;
   }
-  await cardsRowAsync(gameId, playerId, userId);
+  await writeCardsRowAsync(gameId, playerId, userId);
   const chatId = await game.chatAsync(joinedLine(author), gameId);
 
   const now = await Games.findOneAsync(gameId);

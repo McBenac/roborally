@@ -5,7 +5,13 @@ import {
   JoinRequests,
   type JoinRequestDoc,
 } from '../collections/joinRequests.ts';
-import { newCardsDoc, newPlayerDoc, Players, type Player } from '../collections/players.ts';
+import {
+  newCardsDoc,
+  newPlayerDoc,
+  Players,
+  writeCardsRowAsync,
+  type Player,
+} from '../collections/players.ts';
 import { Board } from './board.ts';
 import {
   CardLogic,
@@ -212,9 +218,7 @@ async function playDealPhase(game: Game) {
     await player.saveAsync();
     // A seat whose cards row was never written — a join or a seat cut off between its two
     // writes — gets one here, or its hand would come off the deck and go nowhere.
-    if (!(await Cards.findOneAsync({ playerId: player._id }))) {
-      await Cards.insertAsync(newCardsDoc(game._id, player._id, player.userId));
-    }
+    await writeCardsRowAsync(game._id, player._id, player.userId);
     await CardLogic.discardCardsAsync(game, player);
     if (dealCards) {
       playersToDeal.push(player);

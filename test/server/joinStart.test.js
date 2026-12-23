@@ -284,6 +284,37 @@ describe('a join cut off between its two rows', () => {
   });
 });
 
+describe('the deal writing a missing cards row', () => {
+  it('lets a join that writes it at the same moment through, with one row', async () => {
+    await ensureIndexesAsync();
+    const { owner, gameId } = await lobby();
+    const late = await loginAs();
+    crashAtWrite(writeCount() + 1, 'after');
+    await expect(call('joinGame', { gameId })).rejects.toThrow();
+    crashAtWrite(null);
+    const seat = await Players.findOneAsync({ gameId, userId: late._id });
+    const read = Cards.findOneAsync.bind(Cards);
+    let joined = false;
+    // The deal finds no cards row for the seat, and the player's next join writes one just
+    // after.
+    vi.spyOn(Cards, 'findOneAsync').mockImplementation(async (selector, ...rest) => {
+      const found = await read(selector, ...rest);
+      if (!joined && selector?.playerId === seat._id && !found) {
+        joined = true;
+        await joinGameAsync(gameId, late);
+      }
+      return found;
+    });
+    await loginAs(owner._id);
+
+    await call('startGame', { gameId });
+
+    const rows = await Cards.find({ playerId: seat._id }).fetchAsync();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].handCards).toHaveLength(9);
+  });
+});
+
 describe('a join beside the removal of the game', () => {
   it('is refused when the game went between its read and its insert, and leaves nothing', async () => {
     const { gameId } = await lobby();

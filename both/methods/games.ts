@@ -53,6 +53,7 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
     // A join cut off between its two writes left the player row alone. The next try writes
     // the other, or the player would have no hand to be dealt.
     await cardsRowAsync(gameId, seated._id, user!._id);
+    await game.chatAsync(joinedLine(author), gameId);
   } else {
     // A seat in a started game goes through a request the owner answers, and the deal, or the
     // approval itself while the players program, gives it a start point and a robotId within
@@ -72,9 +73,10 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
     }
     await takeSeatAsync(game, user!._id, author);
   }
-  await game.chatAsync(`${author} joined the game`, gameId);
   return true;
 }
+
+const joinedLine = (author: string) => `${author} joined the game`;
 
 // How long the start's claim keeps a second start and new joins out. The start places the
 // robots and marks the game started well inside it; a claim older than this is one a server
@@ -98,12 +100,12 @@ async function cardsRowAsync(gameId: string, playerId: string, userId: string) {
   );
 }
 
-// The seat itself, checked again once it is written: the checks above read the game before
-// the seat was there. A claim on the game since then moves `step` — the start's claim, which
-// comes before the start reads its players, so a seat written after it would be dealt in
-// without a start point — a game removed meanwhile is gone, and two joins can each have
-// counted the last seat free. Either way the seat goes again. Two joins that land together
-// on the last seat can both go; neither is ever seated past the limit.
+// The seat itself, checked again once every row of the join is written: the checks above read
+// the game before the seat was there. A claim on the game since then moves `step` — the
+// start's claim, which comes before the start reads its players, so a seat written after it
+// would be dealt in without a start point — a game removed meanwhile is gone, and two joins
+// can each have counted the last seat free. Either way the join takes its rows back. Two joins
+// that land together on the last seat can both go; neither is ever seated past the limit.
 async function takeSeatAsync(game: Game, userId: string, author: string) {
   const { _id: gameId } = game;
   let playerId;
@@ -111,11 +113,12 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
     playerId = await Players.insertAsync(newPlayerDoc(gameId, userId, author, game.boardName));
   } catch (error) {
     // The unique index of server/indexes.ts: a join for the same account, beside this one,
-    // has the seat already.
+    // has the seat already, and writes its chat line.
     if (isDuplicateKey(error)) return;
     throw error;
   }
   await cardsRowAsync(gameId, playerId, userId);
+  const chatId = await game.chatAsync(joinedLine(author), gameId);
 
   const now = await Games.findOneAsync(gameId);
   let refusal = null;
@@ -135,6 +138,7 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
   );
   if (!removed && (await Players.findOneAsync(playerId))) return;
   await Cards.removeAsync({ playerId });
+  await Chat.removeAsync(chatId);
   throw refusal;
 }
 

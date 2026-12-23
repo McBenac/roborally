@@ -301,6 +301,23 @@ describe('a join beside the removal of the game', () => {
     expect(await Chat.find({ gameId }).countAsync()).toBe(0);
   });
 
+  it('leaves no chat line when the game goes after the join checked it', async () => {
+    const { gameId } = await lobby();
+    const late = await loginAs();
+    const chat = Chat.insertAsync.bind(Chat);
+    // The whole removal, just before the join's chat line is written.
+    vi.spyOn(Chat, 'insertAsync').mockImplementationOnce(async (doc) => {
+      await (await Games.findOneAsync(gameId)).removeWithChildrenAsync();
+      return await chat(doc);
+    });
+
+    await expect(joinGameAsync(gameId, late)).rejects.toMatchObject({ error: 404 });
+
+    expect(await Players.find({ gameId }).countAsync()).toBe(0);
+    expect(await Cards.find({ gameId }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(0);
+  });
+
   it('leaves nothing when it runs while the removal is under way', async () => {
     const { gameId } = await lobby();
     const late = await loginAs();

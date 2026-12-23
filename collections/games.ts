@@ -105,8 +105,9 @@ export class Game {
     }
     return found;
   }
+  // Returns the line's id, for a caller that may have to take it back.
   async chatAsync(msg: string, debug_info?: string | number) {
-    await Chat.insertAsync({
+    const id = await Chat.insertAsync({
       gameId: this._id,
       message: msg,
       submitted: new Date().getTime(),
@@ -115,6 +116,7 @@ export class Game {
       msg += ` ${debug_info}`;
     }
     console.log(msg);
+    return id;
   }
   // The compare-and-set that every write in the turn chain goes through. The selector
   // pins the game's `step`, so the write lands only if nothing else has advanced the game

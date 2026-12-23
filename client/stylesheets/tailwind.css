@@ -127,7 +127,8 @@
      itself only when the reader's own panel leaves the list under it no room. */
   .board-page > .right-panel {
     position: sticky;
-    top: 16px;
+    /* 88px less the footer and its margin, so it ends level with a wide board's panel. */
+    top: 32px;
     flex: none;
     box-sizing: content-box;
     width: var(--side);

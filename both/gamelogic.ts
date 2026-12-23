@@ -2,6 +2,7 @@ import { Cards } from '../collections/cards.ts';
 import { Decks } from '../collections/deck.ts';
 import { Games } from '../collections/games.ts';
 import { Players, type Player } from '../collections/players.ts';
+import type { Board } from './board.ts';
 import { CardLogic } from './cardlogic.ts';
 import { Tile } from './tile.ts';
 
@@ -43,7 +44,6 @@ interface GameLogicSurface {
   executePushers: typeof executePushers;
   executeLasers: typeof executeLasers;
   executeRepairs: typeof executeRepairs;
-  shootRobotLaserAsync: typeof shootRobotLaserAsync;
   respawnPlayerAtPosAsync: typeof respawnPlayerAtPosAsync;
   closeParkingGapAsync: typeof closeParkingGapAsync;
 }
@@ -167,59 +167,85 @@ async function executePushers(players: Player[]) {
   }
 }
 
-async function executeLasers(players: Player[]) {
-  let victims: Player[] = [];
-  const game = players.length > 0 ? await players[0].gameAsync() : null;
-  const boardHits = await boardLaserHitsAsync(players);
-  for (const player of players) {
-    const damage = boardHits.get(player._id) ?? 0;
-    if (damage > 0) {
-      await player.addDamageAsync(damage);
-      await player.chatAsync(`was hit by a laser, total damage: ${player.damage}`);
-      await checkRespawnsAndUpdateDb(player);
-    }
-    if (!player.isPoweredDown() && !player.needsRespawn) {
-      victims = await GameLogic.shootRobotLaserAsync(players, player, victims);
-      if (player.hasOptionCard('rear-firing_laser')) {
-        player.rotate(2);
-        victims = await GameLogic.shootRobotLaserAsync(players, player, victims);
-        player.rotate(2);
-      }
-      if (
-        player.hasOptionCard('mini_howitzer') ||
-        player.hasOptionCard('fire_control') ||
-        player.hasOptionCard('radio_control') ||
-        // `game` is null only when there is nobody to loop over, so inside the loop it
-        // is always there.
-        (player.hasOptionCard('scrambler') && game!.playPhaseCount < 5) ||
-        player.hasOptionCard('tractor_beam') ||
-        player.hasOptionCard('pressor_beam')
-      ) {
-        //todo: there is no game state laser options yet..?
-        //player.game().setPlayPhase(GameState.PLAY_PHASE.LASER_OPTIONS);
-      }
-    }
-  }
-  for (const victim of victims) {
-    await victim.addDamageAsync(1);
-    await checkRespawnsAndUpdateDb(victim);
-  }
+// What one robot takes in a laser phase: the points, and who to name in the chat.
+interface Hits {
+  player: Player;
+  points: number;
+  boardLaser: boolean;
+  shooters: string[];
 }
 
-// The points each robot takes from the board lasers, by player id. A beam is traced from
-// its first square and stops at the first wall or robot, so the robot nearest the source
-// shields the ones behind it; two beams crossing on a robot both count.
-async function boardLaserHitsAsync(players: Player[]) {
-  const hits = new Map<string, number>();
-  if (players.length === 0) return hits;
+// Every laser in the register fires at once, against the robots where they stand: a beam
+// stops at the first wall or robot, a robot destroyed in this phase still fires and still
+// blocks, and the order of the players changes nothing. All hits are counted first, then
+// each robot takes its sum in one go (through an ablative coat, point by point), and the
+// death checks come last.
+async function executeLasers(players: Player[]) {
+  if (players.length === 0) return;
   const board = await players[0].boardAsync();
+  const game = await players[0].gameAsync();
+  const hits = new Map<string, Hits>();
+  const hit = (victim: Player, points: number, shooter?: Player) => {
+    let entry = hits.get(victim._id);
+    if (!entry) {
+      entry = { player: victim, points: 0, boardLaser: false, shooters: [] };
+      hits.set(victim._id, entry);
+    }
+    entry.points += points;
+    if (!shooter) entry.boardLaser = true;
+    else if (!entry.shooters.includes(shooter.name)) entry.shooters.push(shooter.name);
+  };
+
   for (const laser of board.lasers) {
     const path = board.laserPath(laser, (x, y) => isPlayerOnTile(players, x, y) !== null);
     const last = path[path.length - 1];
     const victim = last && isPlayerOnTile(players, last.x, last.y);
-    if (victim) hits.set(victim._id, (hits.get(victim._id) ?? 0) + laser.strength);
+    if (victim) hit(victim, laser.strength);
   }
-  return hits;
+
+  for (const player of players) {
+    if (player.isPoweredDown() || player.needsRespawn) continue;
+    // Set when the game starts, before a robot can be on the board.
+    const facing = player.direction!;
+    const highPower = player.hasOptionCard('high-power_laser');
+    const points = player.hasOptionCard('double-barreled_laser') ? 2 : 1;
+    const main = traceRobotLaser(board, players, player, facing, { highPower });
+    for (const victim of main.victims) hit(victim, points, player);
+    let shotDistance = main.distance;
+    if (player.hasOptionCard('rear-firing_laser')) {
+      const rear = traceRobotLaser(board, players, player, (facing + 2) % 4, { highPower });
+      for (const victim of rear.victims) hit(victim, points, player);
+      shotDistance = rear.distance;
+    }
+    // On the instance too: a robot that is also hit is saved whole further down.
+    player.shotDistance = shotDistance;
+    await Players.updateAsync(player._id, { $set: { shotDistance } });
+    if (
+      player.hasOptionCard('mini_howitzer') ||
+      player.hasOptionCard('fire_control') ||
+      player.hasOptionCard('radio_control') ||
+      (player.hasOptionCard('scrambler') && game.playPhaseCount < 5) ||
+      player.hasOptionCard('tractor_beam') ||
+      player.hasOptionCard('pressor_beam')
+    ) {
+      //todo: there is no game state laser options yet..?
+      //player.game().setPlayPhase(GameState.PLAY_PHASE.LASER_OPTIONS);
+    }
+  }
+
+  for (const { player, points, boardLaser, shooters } of hits.values()) {
+    await player.addDamageAsync(points);
+    const sources = [
+      ...(boardLaser ? ['hit by a laser'] : []),
+      ...(shooters.length > 0 ? [`shot by ${shooters.join(' and ')}`] : []),
+    ];
+    await player.chatAsync(`was ${sources.join(' and ')}, total damage: ${player.damage}`);
+  }
+  const cleanups: Cleanup[] = [];
+  for (const { player } of hits.values()) {
+    await checkRespawnsAndUpdateDb(player, cleanups);
+  }
+  for (const cleanup of cleanups) await cleanup();
 }
 
 async function executeRepairs(players: Player[]) {
@@ -244,10 +270,18 @@ async function executeRepairs(players: Player[]) {
   }
 }
 
-async function shootRobotLaserAsync(players: Player[], player: Player, victims: Player[]) {
+// A robot laser from `shooter` in `direction`: the robots it hits, in order, and how far
+// the drawn beam reaches. It stops at the first wall or robot; a high-power laser goes
+// through one of them (and damages the robot it goes through).
+function traceRobotLaser(
+  board: Board,
+  players: Player[],
+  shooter: Player,
+  direction: number,
+  { highPower }: { highPower: boolean }
+) {
   const step = { x: 0, y: 0 };
-  const board = await player.boardAsync();
-  switch (player.direction) {
+  switch (direction) {
     case GameLogic.UP:
       step.y = -1;
       break;
@@ -261,37 +295,26 @@ async function shootRobotLaserAsync(players: Player[], player: Player, victims: 
       step.x = -1;
       break;
   }
-  let x = player.position.x;
-  let y = player.position.y;
-  let shotDistance = 0;
-  let highPower = player.hasOptionCard('high-power_laser');
-  while (board.onBoard(x + step.x, y + step.y) && (board.canMove(x, y, step) || highPower)) {
-    if (highPower && !board.canMove(x, y, step)) {
-      highPower = false;
+  let x = shooter.position.x;
+  let y = shooter.position.y;
+  let distance = 0;
+  let throughOne = highPower;
+  const victims: Player[] = [];
+  while (board.onBoard(x + step.x, y + step.y) && (board.canMove(x, y, step) || throughOne)) {
+    if (throughOne && !board.canMove(x, y, step)) {
+      throughOne = false;
     }
     x += step.x;
     y += step.y;
-    shotDistance++;
+    distance++;
     const victim = isPlayerOnTile(players, x, y);
     if (victim) {
-      const debug_info = `Shot: (${player.position.x},${player.position.y}) -> (${x},${y})`;
-      await victim.chatAsync(
-        `was shot by ${player.name}, Total damage: ${victim.damage + 1}`,
-        debug_info
-      );
-      await Players.updateAsync(player._id, { $set: { shotDistance } });
       victims.push(victim);
-      if (player.hasOptionCard('double-barreled_laser')) {
-        victims.push(victim);
-      }
-      if (!highPower) {
-        return victims;
-      }
-      highPower = false;
+      if (!throughOne) break;
+      throughOne = false;
     }
   }
-  await Players.updateAsync(player._id, { $set: { shotDistance } });
-  return victims;
+  return { victims, distance };
 }
 
 async function executeStep(players: Player[], player: Player, direction: number) {
@@ -618,7 +641,6 @@ Object.assign(GameLogic, {
   executePushers,
   executeLasers,
   executeRepairs,
-  shootRobotLaserAsync,
   respawnPlayerAtPosAsync,
   closeParkingGapAsync,
 });

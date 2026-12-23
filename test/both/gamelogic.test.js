@@ -820,6 +820,106 @@ describe('executeLasers: board lasers', () => {
   });
 });
 
+// Every laser in a register fires at once, against the robots as they stand: a beam stops
+// at the first wall or robot, a robot destroyed in the phase still fires and still blocks,
+// and each robot takes the sum of its hits in one go, with the death check last.
+describe('executeLasers: one simultaneous volley', () => {
+  const fire = async (gameId) => {
+    vi.useFakeTimers();
+    const volley = GameLogic.executeLasers(await Players.find({ gameId }).fetchAsync());
+    await vi.advanceTimersByTimeAsync(5000); // clears the 1s pause after a death
+    await volley;
+    vi.useRealTimers();
+  };
+  const chat = async () => (await Chat.find({}).fetchAsync()).map((line) => line.message);
+
+  // A on (0,0) faces right, B on (2,0) faces left with 9 damage on a board laser, C on
+  // (4,0) faces up. Whoever is first in the list, A hits B, B (destroyed by the volley)
+  // still hits A, B shields C, and B re-enters with the usual 2 damage.
+  it.each([
+    ['A first', ['A', 'B', 'C']],
+    ['B first', ['B', 'A', 'C']],
+  ])('gives the same result whatever the player order (%s)', async (_label, order) => {
+    const board = stubBoard();
+    board.addLaser(2, 0, 'd', 1);
+    const game = await insertGame();
+    await insertDeck(game._id);
+    const docs = {
+      A: { name: 'A', position: { x: 0, y: 0 }, direction: GameLogic.RIGHT },
+      B: { name: 'B', position: { x: 2, y: 0 }, direction: GameLogic.LEFT, damage: 9 },
+      C: { name: 'C', position: { x: 4, y: 0 }, direction: GameLogic.UP },
+    };
+    const ids = {};
+    for (const name of order) {
+      const player = await insertPlayer(game._id, docs[name]);
+      await insertCards(player._id, game._id);
+      ids[name] = player._id;
+    }
+
+    await fire(game._id);
+
+    const a = await Players.findOneAsync(ids.A);
+    const b = await Players.findOneAsync(ids.B);
+    const c = await Players.findOneAsync(ids.C);
+    expect(a.damage).toBe(1);
+    expect(b.needsRespawn).toBe(true);
+    expect(b.lives).toBe(2);
+    expect(b.damage).toBe(2);
+    expect(c.damage).toBe(0);
+  });
+
+  it('reports the damage a double-barreled laser actually leaves', async () => {
+    stubBoard();
+    const game = await insertGame();
+    await insertPlayer(game._id, {
+      name: 'S',
+      position: { x: 0, y: 0 },
+      direction: GameLogic.RIGHT,
+      optionCards: { 'double-barreled_laser': true },
+    });
+    const victim = await insertPlayer(game._id, {
+      name: 'V',
+      position: { x: 2, y: 0 },
+      direction: GameLogic.UP,
+      damage: 2,
+    });
+
+    await fire(game._id);
+
+    expect((await Players.findOneAsync(victim._id)).damage).toBe(4);
+    expect((await chat()).filter((line) => line.startsWith('V '))).toEqual([
+      'V was shot by S, total damage: 4',
+    ]);
+  });
+
+  it('writes one line per robot hit, with every source and the total after them all', async () => {
+    const board = stubBoard();
+    board.addLaser(2, 0, 'd', 1);
+    const game = await insertGame();
+    await insertPlayer(game._id, {
+      name: 'L',
+      position: { x: 0, y: 0 },
+      direction: GameLogic.RIGHT,
+    });
+    await insertPlayer(game._id, {
+      name: 'R',
+      position: { x: 4, y: 0 },
+      direction: GameLogic.LEFT,
+    });
+    await insertPlayer(game._id, {
+      name: 'V',
+      position: { x: 2, y: 0 },
+      direction: GameLogic.UP,
+    });
+
+    await fire(game._id);
+
+    expect((await chat()).filter((line) => line.startsWith('V '))).toEqual([
+      'V was hit by a laser and shot by L and R, total damage: 3',
+    ]);
+  });
+});
+
 // Rules.pdf p.8 ("Repairs & Upgrades"): every repair space discards 1 Damage token,
 // and a wrench/hammer (option) space also draws an Option card. Checkpoint flags count
 // as single repair sites — setup places a number sticker and a single wrench on each

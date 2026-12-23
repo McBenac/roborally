@@ -177,9 +177,10 @@ interface Hits {
 
 // Every laser in the register fires at once, against the robots where they stand: a beam
 // stops at the first wall or robot, a robot destroyed in this phase still fires and still
-// blocks, and the order of the players changes nothing. All hits are counted first, then
-// each robot takes its sum in one go (through an ablative coat, point by point), and the
-// death checks come last.
+// blocks, and the damage does not depend on the order of the players. All hits are counted
+// first, then each robot takes its sum in one go (through an ablative coat, point by point),
+// and the death checks come last; robots destroyed together queue for re-entry in the order
+// their hits were counted (board lasers first, then the shooters in player order).
 async function executeLasers(players: Player[]) {
   if (players.length === 0) return;
   const board = await players[0].boardAsync();

@@ -49,7 +49,10 @@ beforeEach(async () => {
     services: { password: { plain: 'secret1' } },
   });
 });
-afterEach(() => setSettings());
+afterEach(() => {
+  vi.restoreAllMocks();
+  setSettings();
+});
 
 describe('updateProfile — the username', () => {
   it('refuses an anonymous caller', async () => {
@@ -82,6 +85,50 @@ describe('updateProfile — the username', () => {
     });
     await expect(update({ name: 'Nobody' })).rejects.toMatchObject({ error: 400 });
     await expect(update({ name: 'be' })).rejects.toMatchObject({ error: 400 });
+    expect((await stored('ben')).profile.name).toBe('ben');
+  });
+
+  // The check reads the other names before the write, so two renames to the same name at
+  // the same moment can both pass it. Here ben's read is taken first and answered only after
+  // carl has renamed, as a slow read would be.
+  it('takes back a rename that collided with one made at the same moment', async () => {
+    await Meteor.users.insertAsync({
+      _id: 'carl',
+      profile: { name: 'carl' },
+      emails: [{ address: 'carl@example.com', verified: true }],
+    });
+    const find = Meteor.users.find.bind(Meteor.users);
+    let readTaken;
+    const taken = new Promise((resolve) => (readTaken = resolve));
+    let answer;
+    const answered = new Promise((resolve) => (answer = resolve));
+    let held = false;
+    vi.spyOn(Meteor.users, 'find').mockImplementation((selector, options) => {
+      const cursor = find(selector, options);
+      if (held || selector?._id?.$ne !== 'ben') return cursor;
+      held = true;
+      const rows = cursor.fetchAsync();
+      return {
+        fetchAsync: async () => {
+          readTaken();
+          await answered;
+          return rows;
+        },
+      };
+    });
+
+    const bens = update({ name: 'Zed' });
+    await taken;
+    await loginAs('carl');
+    await Meteor.callAsync('updateProfile', {
+      name: 'Zed',
+      email: 'carl@example.com',
+      password: '',
+    });
+    answer();
+
+    await expect(bens).rejects.toMatchObject({ error: 409, reason: 'That username is taken.' });
+    expect((await stored('carl')).profile.name).toBe('Zed');
     expect((await stored('ben')).profile.name).toBe('ben');
   });
 
@@ -149,6 +196,19 @@ describe('updateProfile — the email', () => {
       update({ name: 'Benjamin', email: 'benjamin@example.com', password: 'guess' })
     ).rejects.toMatchObject({ error: 403 });
     expect((await stored('ben')).profile.name).toBe('ben');
+  });
+
+  // The rename is written first, so an address that fails at the last moment takes it back.
+  it('keeps the old name when replacing the address fails', async () => {
+    vi.spyOn(Accounts, 'replaceEmailAsync').mockRejectedValueOnce(
+      new Meteor.Error(403, 'Email already exists.')
+    );
+
+    await expect(
+      update({ name: 'Benjamin', email: 'benjamin@example.com', password: 'secret1' })
+    ).rejects.toMatchObject({ error: 403 });
+    expect((await stored('ben')).profile.name).toBe('ben');
+    expect((await stored('ben')).emails[0].address).toBe('ben@example.com');
   });
 });
 

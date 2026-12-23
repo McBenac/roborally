@@ -1,7 +1,13 @@
 import './config.ts';
 import { createMethod } from 'meteor/jam:method';
 import { buildHighscoresAsync } from '../gamestate.ts';
-import { checkNameAsync, getUsername, isAdminUser, isAllowedEmail } from '../permissions.ts';
+import {
+  checkNameAsync,
+  getUsername,
+  isAdminUser,
+  isAllowedEmail,
+  nameTakenAsync,
+} from '../permissions.ts';
 import { isRobotShape } from '../robotShapes.ts';
 import type { Doc } from '../schemas/infer.ts';
 import { checkArgsWith, schemas } from '../schemas/methods.ts';
@@ -121,12 +127,41 @@ export const updateProfile = createMethod({
           'Email is not set up on this server, so a new address cannot be verified.'
         );
       }
-      await Accounts.replaceEmailAsync(user._id, oldAddress, newAddress, false);
     }
 
-    if (newName !== user.profile?.name) {
+    // The name before the address: a rename can still be taken back below, and nothing has
+    // been written yet that would then have to be undone with it.
+    const renamed = newName !== user.profile?.name;
+    // Puts the old name back, unless something has renamed the account again since.
+    const restoreName = () =>
+      Meteor.users.updateAsync(
+        { _id: user._id, 'profile.name': newName },
+        user.profile?.name === undefined
+          ? { $unset: { 'profile.name': '' } }
+          : { $set: { 'profile.name': user.profile.name } }
+      );
+    if (renamed) {
       await Meteor.users.updateAsync(user._id, { $set: { 'profile.name': newName } });
+      // checkNameAsync read the other names before this write, so another account renamed to
+      // the same name at the same moment passed it too. Look again now that this one is
+      // stored, as Meteor does for usernames and addresses. If both writes land before
+      // either looks again, both are refused; that is rare, and a retry settles it.
+      if (await nameTakenAsync(newName, user._id)) {
+        await restoreName();
+        throw new Meteor.Error(409, 'That username is taken.');
+      }
     }
+
+    if (addressChanged) {
+      try {
+        // `oldAddress` was checked above; the narrowing does not reach this second block.
+        await Accounts.replaceEmailAsync(user._id, oldAddress!, newAddress, false);
+      } catch (error) {
+        if (renamed) await restoreName();
+        throw error;
+      }
+    }
+
     // The ranking shows each account's current username; without this it would wait for a
     // game to end or the hourly rebuild.
     if (newName !== getUsername(user)) await buildHighscoresAsync();

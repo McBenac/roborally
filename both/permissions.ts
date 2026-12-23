@@ -21,15 +21,21 @@ export async function checkNameAsync(name: string, exceptUserId?: string) {
   const problem = nameProblem(name);
   if (problem) throw new Meteor.Error(400, problem);
   const trimmed = name.trim();
+  if (await nameTakenAsync(trimmed, exceptUserId)) {
+    throw new Meteor.Error(409, 'That username is taken.');
+  }
+  return trimmed;
+}
+
+// Whether an account other than `exceptUserId` goes by `name`, ignoring case. Also asked again
+// after a rename is written, since two renames at the same moment can both pass the check.
+export async function nameTakenAsync(name: string, exceptUserId?: string) {
   const others = await Meteor.users
     .find(exceptUserId ? { _id: { $ne: exceptUserId } } : {}, {
       fields: { 'profile.name': 1, emails: 1 },
     })
     .fetchAsync();
-  if (others.some((user) => getUsername(user).toLowerCase() === trimmed.toLowerCase())) {
-    throw new Meteor.Error(409, 'That username is taken.');
-  }
-  return trimmed;
+  return others.some((user) => getUsername(user).toLowerCase() === name.toLowerCase());
 }
 
 // The sign-up allowlist (`ALLOWED_EMAILS` / `ALLOWED_DOMAINS`), also asked of a user's own

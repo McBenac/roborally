@@ -1,3 +1,4 @@
+import type { Mongo } from 'meteor/mongo';
 import { Cards, type CardDoc } from '../collections/cards.ts';
 import { Games, type Game } from '../collections/games.ts';
 import { Players, type Player } from '../collections/players.ts';
@@ -243,6 +244,33 @@ async function verifySubmittedCardsAsync(player: Player) {
   return player.cards;
 }
 
+// How often a stay-down submit reads the registers again when they changed under its write.
+const RELEASE_TRIES = 3;
+
+// The cards in registers `firstLocked`..4 of a robot that stays powered down, back to the
+// deck, under the claim the submit just made. The registers are emptied first, on the row
+// as it was read, and the cards go to the deck only after: a crash in between loses them
+// rather than putting the same card in the game twice.
+async function releaseLockedAsync(player: Player, firstLocked: number) {
+  for (let attempt = 0; attempt < RELEASE_TRIES; attempt++) {
+    const read = await Cards.findOneAsync({ playerId: player._id });
+    if (!read) return;
+    const released = read.chosenCards.slice(firstLocked).filter((card) => card >= 0);
+    if (released.length === 0) return;
+    const chosenCards = read.chosenCards.map((card, i) =>
+      i < firstLocked ? card : CardLogic.EMPTY
+    );
+    // An array value matches the whole array field, in order; the selector type knows only
+    // the element form, hence the cast.
+    const asRead = { _id: read._id, chosenCards: read.chosenCards } as Mongo.Selector<CardDoc>;
+    if ((await Cards.updateAsync(asRead, { $set: { chosenCards } })) > 0) {
+      await changeDeckCardsAsync(player.gameId, (deck) => deck.push(...released));
+      return;
+    }
+  }
+  throw new Error(`The registers of player ${player._id} kept changing under the release`);
+}
+
 // The unlocked register cards that are no longer in the hand, each once. Before a submit
 // none are: `selectCard` places only hand cards, and placing one leaves it in the hand.
 // The submit's verify takes the program out of the hand, so a non-empty answer means a
@@ -457,11 +485,18 @@ export class CardLogic {
   // between the two writes, land on the same program.
   static async markSubmittedAsync(player: Player) {
     if (player.isPoweredDown()) {
+      // Staying down repairs every point, and only damage locks a register, so the cards
+      // the last power-down left locked go back to the deck with it. Left in place they sat
+      // in registers nothing locked, until the next lock drew over them and lost them.
+      const firstLocked = GameLogic.CARD_SLOTS - player.lockedCnt();
+      const cards = player.cards.map((card, i) => (i < firstLocked ? card : this.EMPTY));
       const claimed = await Players.updateAsync(
         { _id: player._id, submitted: false },
-        { $set: { submitted: true, damage: 0 } }
+        { $set: { submitted: true, damage: 0, cards, chosenCardsCnt: 0 } }
       );
-      return claimed > 0;
+      if (claimed === 0) return false;
+      if (firstLocked < GameLogic.CARD_SLOTS) await releaseLockedAsync(player, firstLocked);
+      return true;
     }
     const approvedCards = await verifySubmittedCardsAsync(player);
     const claimed = await Players.updateAsync(

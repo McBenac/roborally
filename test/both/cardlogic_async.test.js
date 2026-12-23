@@ -194,6 +194,65 @@ describe('submitCardsAsync', () => {
     void other;
   });
 
+  // "Continue power down" repairs every point, and a register is locked only by damage: the
+  // card the last power-down left locked goes back to the deck with the damage. Kept, it
+  // sat in a register no damage locked, and the next lock drew over it and lost it.
+  it('staying powered down hands a locked register card back to the deck', async () => {
+    const game = await insertGame();
+    const player = await insertPlayer(game._id, {
+      powerState: GameLogic.OFF,
+      optionalInstantPowerDown: true,
+      damage: 5,
+      cards: [-1, -1, -1, -1, 50],
+      chosenCardsCnt: 1,
+    });
+    await insertCards(player._id, game._id, { chosenCards: [-1, -1, -1, -1, 50] });
+    await insertDeck(game._id, { cards: [201, 202, 203] });
+
+    expect(await CardLogic.markSubmittedAsync(player)).toBe(true);
+
+    const playerDoc = await Players.findOneAsync(player._id);
+    expect(playerDoc.damage).toBe(0);
+    expect(playerDoc.cards).toEqual([-1, -1, -1, -1, -1]);
+    expect(playerDoc.chosenCardsCnt).toBe(0);
+    const cardsDoc = await Cards.findOneAsync({ playerId: player._id });
+    expect(cardsDoc.chosenCards).toEqual([-1, -1, -1, -1, -1]);
+    expect((await Decks.findOneAsync({ gameId: game._id })).cards).toEqual([201, 202, 203, 50]);
+
+    // Five hits during the turn lock the last register again, with a card from the deck.
+    const hit = await Players.findOneAsync(player._id);
+    for (let i = 0; i < 5; i++) await hit.addDamageAsync(1);
+    const deck = (await Decks.findOneAsync({ gameId: game._id })).cards;
+    const registers = (await Cards.findOneAsync({ playerId: player._id })).chosenCards;
+    expect([...deck, ...registers.filter((c) => c >= 0)].sort((a, b) => a - b)).toEqual([
+      50, 201, 202, 203,
+    ]);
+  });
+
+  it('hands the locked card back once when two stay-down submits race', async () => {
+    const game = await insertGame();
+    const player = await insertPlayer(game._id, {
+      powerState: GameLogic.OFF,
+      optionalInstantPowerDown: true,
+      damage: 6,
+      cards: [-1, -1, -1, 40, 50],
+      chosenCardsCnt: 2,
+    });
+    await insertCards(player._id, game._id, { chosenCards: [-1, -1, -1, 40, 50] });
+    await insertDeck(game._id, { cards: [201] });
+
+    const marks = await Promise.all([
+      CardLogic.markSubmittedAsync(player),
+      CardLogic.markSubmittedAsync(await Players.findOneAsync(player._id)),
+    ]);
+
+    expect(marks.filter(Boolean)).toHaveLength(1);
+    expect((await Decks.findOneAsync({ gameId: game._id })).cards).toEqual([201, 40, 50]);
+    expect((await Cards.findOneAsync({ playerId: player._id })).chosenCards).toEqual([
+      -1, -1, -1, -1, -1,
+    ]);
+  });
+
   it('replaces an illegal (not-in-hand) card with a random one from the remaining hand, and force-fills unsubmitted slots (characterization)', async () => {
     // The exhausted-hand branch is a genuine "shouldn't happen" — a full hand always
     // covers the unlocked slots exactly — so it reports through console.error, which

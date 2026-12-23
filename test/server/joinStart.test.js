@@ -1,12 +1,14 @@
-// The lobby's moves that race each other: a player sitting down and the owner starting.
-// Every seat the start reads gets a start point, a seat that lands after that is given
-// back, and every seat has its cards row. Kept apart from methods.test.js because these
-// cases stub single writes, or cut them off, to put one move inside another.
+// The lobby's moves that race each other: a player sitting down, the owner starting, the
+// game going away. Every seat the start reads gets a start point, a seat that lands after
+// that is given back, every seat has its cards row, and a removed game keeps no rows. Kept
+// apart from methods.test.js because these cases stub single writes, or cut them off, to put
+// one move inside another.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../helpers/server.js';
 import { crashAtWrite, loginAs, resetFakeCollections, writeCount } from '../setup.js';
 import { joinGameAsync } from '../../both/methods/games.ts';
 import { Cards } from '../../collections/cards.ts';
+import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { Games } from '../../collections/games.ts';
 import { Players } from '../../collections/players.ts';
@@ -157,5 +159,43 @@ describe('a join cut off between its two rows', () => {
     const everyCard = [...deck, ...hands.flat()];
     expect(new Set(everyCard).size).toBe(everyCard.length);
     expect(everyCard).toHaveLength(game.deckSize);
+  });
+});
+
+describe('a join beside the removal of the game', () => {
+  it('is refused when the game went between its read and its insert, and leaves nothing', async () => {
+    const { gameId } = await lobby();
+    const late = await loginAs();
+    const insert = Players.insertAsync.bind(Players);
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      await (await Games.findOneAsync(gameId)).removeWithChildrenAsync();
+      return await insert(doc);
+    });
+
+    await expect(joinGameAsync(gameId, late)).rejects.toMatchObject({ error: 404 });
+
+    expect(await Players.find({ gameId }).countAsync()).toBe(0);
+    expect(await Cards.find({ gameId }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(0);
+  });
+
+  it('leaves nothing when it runs while the removal is under way', async () => {
+    const { gameId } = await lobby();
+    const late = await loginAs();
+    const remove = Players.removeAsync.bind(Players);
+    // The whole join, in the middle of the removal: after the player rows went, before the
+    // game did. It finds the game and is seated, chat line and all, for a moment.
+    vi.spyOn(Players, 'removeAsync').mockImplementationOnce(async (selector) => {
+      const removed = await remove(selector);
+      await joinGameAsync(gameId, late);
+      return removed;
+    });
+
+    await (await Games.findOneAsync(gameId)).removeWithChildrenAsync();
+
+    expect(await Games.findOneAsync(gameId)).toBeUndefined();
+    expect(await Players.find({ gameId }).countAsync()).toBe(0);
+    expect(await Cards.find({ gameId }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(0);
   });
 });

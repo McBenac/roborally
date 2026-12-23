@@ -295,14 +295,22 @@ export class Game {
   // because the game id is the only handle on them — a crash between the two leaves a game
   // with no rows, where the other order would leave rows nothing can reach. Every caller is
   // server-side; a started game is ended first, so no phase is live under the removal.
+  // The rows go twice: a join that read the game before it went can still write its seat
+  // and its chat line after the first pass. It finds the game gone when it checks again
+  // (`takeSeatAsync` in both/methods/games.ts), and the second pass takes what it wrote.
   async removeWithChildrenAsync() {
-    await Chat.removeAsync({ gameId: this._id });
-    await Cards.removeAsync({ gameId: this._id });
-    await Players.removeAsync({ gameId: this._id });
-    await Decks.removeAsync({ gameId: this._id });
-    await JoinRequests.removeAsync({ gameId: this._id });
+    await removeChildrenAsync(this._id);
     await Games.removeAsync(this._id);
+    await removeChildrenAsync(this._id);
   }
+}
+
+async function removeChildrenAsync(gameId: string) {
+  await Chat.removeAsync({ gameId });
+  await Cards.removeAsync({ gameId });
+  await Players.removeAsync({ gameId });
+  await Decks.removeAsync({ gameId });
+  await JoinRequests.removeAsync({ gameId });
 }
 
 // The whole game document, not just what `createGame` inserts: the block above the divider

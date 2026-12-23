@@ -130,7 +130,8 @@ async function executeRollers(players: Player[]) {
   await tryToMovePlayersOnRollers(roller_moves);
 }
 
-// move players 2nd step in roller direction; 1st step is done by executeRollers,
+// Express belts' extra step. It runs first, then executeRollers moves every belt (express
+// included) one more square.
 async function executeExpressRollers(players: Player[]) {
   const roller_moves: RollerMove[] = [];
   for (const player of players) {

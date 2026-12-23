@@ -13,6 +13,7 @@ import { Cards } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { BoardBox } from '../../both/board_box.ts';
+import { Tile } from '../../both/tile.ts';
 import { stubBoard } from '../helpers/board.js';
 
 // GameState's phase-dispatch methods (nextGamePhaseAsync/nextPlayPhaseAsync) often
@@ -577,6 +578,59 @@ describe('nextPlayPhaseAsync: MOVE_BOTS', () => {
     // higher card id (24, turn-left) has higher priority and plays first
     expect(playOrder).toEqual([high._id, low._id]);
     expect(playOrder).not.toContain(respawning._id);
+  });
+});
+
+describe('nextPlayPhaseAsync: MOVE_BOARD', () => {
+  // Express belts move one square, then every belt (express included) one square.
+  async function moveBoard(game) {
+    guardRecursion('nextPlayPhaseAsync');
+    const p = GameState.nextPlayPhaseAsync(game._id);
+    await vi.runAllTimersAsync();
+    await p;
+  }
+  const belt = (board, x, y, move, speed) =>
+    Object.assign(board.getTile(x, y), { type: Tile.ROLLER, move, speed, rotate: 0 });
+
+  it('moves a robot off an express belt onto a normal belt, then one more square along it', async () => {
+    // The real custom_made board: (3,0) is an express belt to the right, (4,0) a normal
+    // belt down.
+    const game = await insertGame({
+      boardName: 'custom_made',
+      playPhase: GameState.PLAY_PHASE.MOVE_BOARD,
+    });
+    const player = await insertPlayer(game._id, {
+      position: { x: 3, y: 0 },
+      direction: GameLogic.UP,
+    });
+
+    await moveBoard(game);
+
+    expect((await Players.findOneAsync(player._id)).position).toEqual({ x: 4, y: 1 });
+  });
+
+  it('carries a robot from an express belt onto a normal belt and one square along it', async () => {
+    const board = stubBoard();
+    belt(board, 1, 1, { x: 1, y: 0 }, 2);
+    belt(board, 2, 1, { x: 0, y: 1 }, 1);
+    const game = await insertGame({ playPhase: GameState.PLAY_PHASE.MOVE_BOARD });
+    const player = await insertPlayer(game._id, { position: { x: 1, y: 1 } });
+
+    await moveBoard(game);
+
+    expect((await Players.findOneAsync(player._id)).position).toEqual({ x: 2, y: 2 });
+  });
+
+  it('moves a robot from a normal belt onto an express belt by one square only', async () => {
+    const board = stubBoard();
+    belt(board, 1, 1, { x: 1, y: 0 }, 1);
+    belt(board, 2, 1, { x: 1, y: 0 }, 2);
+    const game = await insertGame({ playPhase: GameState.PLAY_PHASE.MOVE_BOARD });
+    const player = await insertPlayer(game._id, { position: { x: 1, y: 1 } });
+
+    await moveBoard(game);
+
+    expect((await Players.findOneAsync(player._id)).position).toEqual({ x: 2, y: 1 });
   });
 });
 

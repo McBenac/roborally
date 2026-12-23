@@ -11,6 +11,9 @@ import { Chat } from './chat.ts';
 import { Decks } from './deck.ts';
 import { Games, type Game } from './games.ts';
 
+// The damage an ablative coat absorbs before it is spent.
+const ABLATIVE_COAT_POINTS = 3;
+
 // The document's fields and the transform's methods, merged: the interface carries the
 // fields so `this` is typed inside the class, and `Object.create(Player.prototype)` below
 // is what joins the two at runtime — the same prototype-not-constructor shape as before.
@@ -184,27 +187,35 @@ export class Player {
   isActive() {
     return !this.isPoweredDown() && !this.needsRespawn && this.lives > 0;
   }
+  // The points of `inc` an ablative coat takes before the robot does, persisted; resolves to
+  // the points left for the robot. The card reads "Absorbs the next 30% damage": three
+  // points, however many hits they come in, so a sum of hits goes through it the same as
+  // one hit of that size. The coat is spent and discarded on its third point.
+  async soakDamageAsync(inc: number) {
+    if (inc <= 0 || !this.hasOptionCard('ablative_coat')) return inc;
+    const soakedBefore = this.ablativeCoat ?? 0;
+    const soaked = Math.min(inc, ABLATIVE_COAT_POINTS - soakedBefore);
+    this.ablativeCoat = soakedBefore + soaked;
+    if (this.ablativeCoat >= ABLATIVE_COAT_POINTS) {
+      await this.discardOptionCardAsync('ablative_coat');
+    }
+    await Players.updateAsync(this._id, {
+      $set: {
+        ablativeCoat: this.ablativeCoat,
+        optionCards: this.optionCards,
+      },
+    });
+    return inc - soaked;
+  }
   async addDamageAsync(inc: number) {
     console.debug('addDamageAsync');
-    if (this.hasOptionCard('ablative_coat')) {
-      this.ablativeCoat ??= 0;
-      this.ablativeCoat++;
-      if (this.ablativeCoat >= 3) {
-        this.ablativeCoat = null;
-        await this.discardOptionCardAsync('ablative_coat');
-      }
-      await Players.updateAsync(this._id, {
-        $set: {
-          ablativeCoat: this.ablativeCoat,
-          optionCards: this.optionCards,
-        },
-      });
-    } else {
+    const unsoaked = await this.soakDamageAsync(inc);
+    if (unsoaked > 0) {
       const oldLockedCnt = Math.max(
         0,
         GameLogic.CARD_SLOTS + this.damage - CardLogic._MAX_NUMBER_OF_CARDS
       );
-      this.damage += inc;
+      this.damage += unsoaked;
       const newLockedCnt = this.lockedCnt();
       if (this.isPoweredDown() && newLockedCnt > oldLockedCnt) {
         // powered down robot has no cards, so draw from the deck for slots that
@@ -266,6 +277,12 @@ export class Player {
     const game = await this.gameAsync();
     const gameId = game._id;
     delete this.optionCards[name];
+    // The points a coat has soaked belong to that card: however it goes, the next coat
+    // this player draws absorbs three again.
+    if (name === 'ablative_coat') {
+      this.ablativeCoat = null;
+      await Players.updateAsync(this._id, { $set: { ablativeCoat: null } });
+    }
     // A name the catalogue no longer has must not go back into the pile — it would only be
     // dealt again as a card nothing can describe — so drop it and leave the pile alone.
     if (!CardLogic.isOptionCard(name)) {
@@ -313,9 +330,9 @@ const schema = {
   optionCards: Object,
   // The five register slots: a card id, or one of the CardLogic sentinels -1..-4.
   cards: [Number],
-  // Hits soaked by an ablative coat, 0..2 — then null when the card is spent, which is
-  // also what `joinGame` seeds and what the startup backfill in server/backfill.ts fills in
-  // on players who predate the key. `AnyOf(X, Null)` rather than `Optional(AnyOf(X,
+  // Points of damage soaked by an ablative coat, 0..2 — then null once the card is gone,
+  // which is also what `joinGame` seeds and what the startup backfill in server/backfill.ts
+  // fills in on players who predate the key. `AnyOf(X, Null)` rather than `Optional(AnyOf(X,
   // Null))`: the third state, absent, meant nothing to any reader.
   ablativeCoat: AnyOf(Number, Null),
   // --- everything below arrives later ---

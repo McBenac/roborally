@@ -716,6 +716,53 @@ describe('executeLasers', () => {
 
     expect((await Players.findOneAsync(inLineOfFire._id)).damage).toBe(0);
   });
+
+  // The card: "Absorbs the next 30% damage", three points on the scale of ten. A coat with
+  // one point left takes one of a double laser's two and the robot takes the other.
+  it('an ablative coat with one point left lets the rest of a double laser through', async () => {
+    const board = stubBoard();
+    board.getTile(1, 1).damage = 2;
+    const game = await insertGame();
+    await insertDeck(game._id);
+    const player = await insertPlayer(game._id, {
+      position: { x: 1, y: 1 },
+      damage: 0,
+      optionCards: { ablative_coat: true },
+      ablativeCoat: 2,
+    });
+
+    await GameLogic.executeLasers([await Players.findOneAsync(player._id)]);
+
+    const doc = await Players.findOneAsync(player._id);
+    expect(doc.damage).toBe(1);
+    expect(doc.optionCards).toEqual({});
+    expect(doc.ablativeCoat).toBeNull();
+  });
+
+  it('a robot destroyed while wearing a coat loses the points it had soaked with the card', async () => {
+    vi.useFakeTimers();
+    const board = stubBoard();
+    board.getTile(3, 1).type = Tile.VOID;
+    const game = await insertGame();
+    await insertDeck(game._id);
+    const player = await insertPlayer(game._id, {
+      position: { x: 2, y: 1 },
+      direction: GameLogic.RIGHT,
+      optionCards: { ablative_coat: true },
+      ablativeCoat: 2,
+    });
+    await insertCards(player._id, game._id);
+
+    const cardPromise = GameLogic.playCard(player, CARD.STEP_FORWARD);
+    await vi.advanceTimersByTimeAsync(2000); // clears the 1s removePlayerWithDelay pause
+    await cardPromise;
+
+    const doc = await Players.findOneAsync(player._id);
+    expect(doc.needsRespawn).toBe(true);
+    expect(doc.optionCards).toEqual({});
+    expect(doc.ablativeCoat).toBeNull();
+    vi.useRealTimers();
+  });
 });
 
 // Rules.pdf p.8 ("Repairs & Upgrades"): every repair space discards 1 Damage token,

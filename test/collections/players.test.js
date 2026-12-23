@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resetFakeCollections } from '../setup.js';
 import { GameLogic } from '../../both/gamelogic.ts';
 import { Decks } from '../../collections/deck.ts';
+import { Players } from '../../collections/players.ts';
 import { insertGame, insertPlayer, insertCards, insertDeck } from '../helpers/fixtures.js';
 
 beforeEach(() => resetFakeCollections());
@@ -33,6 +34,22 @@ describe('discardOptionCardAsync', () => {
     const deck = await Decks.findOneAsync({ gameId: game._id });
     expect(deck.discardedOptionCards).toEqual(['extra_memory']);
   });
+
+  // However the coat goes, the points it soaked go with it: the next coat this player
+  // draws starts from three.
+  it('forgets the points an ablative coat has soaked', async () => {
+    const game = await insertGame();
+    const player = await insertPlayer(game._id, {
+      optionCards: { ablative_coat: true },
+      ablativeCoat: 2,
+    });
+    await insertDeck(game._id, { optionCards: [], discardedOptionCards: [] });
+
+    await player.discardOptionCardAsync('ablative_coat');
+
+    expect(player.ablativeCoat).toBeNull();
+    expect((await Players.findOneAsync(player._id)).ablativeCoat).toBeNull();
+  });
 });
 
 describe('addDamageAsync', () => {
@@ -44,5 +61,44 @@ describe('addDamageAsync', () => {
     await insertDeck(game._id, { cards: [] });
 
     await expect(player.addDamageAsync(1)).rejects.toThrow(`Deck exhausted for game ${game._id}`);
+  });
+});
+
+describe('addDamageAsync with an ablative coat', () => {
+  // The card: "Absorbs the next 30% damage" — three points of damage, however many hits
+  // they come in.
+  it('soaks every point of a hit while the coat has room for them', async () => {
+    const game = await insertGame();
+    const player = await insertPlayer(game._id, {
+      optionCards: { ablative_coat: true },
+      ablativeCoat: null,
+    });
+    await insertDeck(game._id);
+
+    await player.addDamageAsync(2);
+
+    expect(player.damage).toBe(0);
+    const doc = await Players.findOneAsync(player._id);
+    expect(doc.ablativeCoat).toBe(2);
+    expect(doc.optionCards).toEqual({ ablative_coat: true });
+  });
+
+  it('takes what is left of the coat from a larger sum and passes the rest on', async () => {
+    const game = await insertGame();
+    const player = await insertPlayer(game._id, {
+      optionCards: { ablative_coat: true },
+      ablativeCoat: 1,
+    });
+    await insertDeck(game._id, { optionCards: [], discardedOptionCards: [] });
+
+    await player.addDamageAsync(4);
+
+    expect(player.damage).toBe(2);
+    const doc = await Players.findOneAsync(player._id);
+    expect(doc.ablativeCoat).toBeNull();
+    expect(doc.optionCards).toEqual({});
+    expect((await Decks.findOneAsync({ gameId: game._id })).discardedOptionCards).toEqual([
+      'ablative_coat',
+    ]);
   });
 });

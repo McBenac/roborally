@@ -392,18 +392,25 @@ async function cardsInPlay() {
 }
 
 // The write index of the first call to `collection[method]` that `match` accepts, in an
-// undisturbed run of the seed.
+// undisturbed run of the seed. `method` can be a list, for a write made one way or another;
+// `match` then gets the method's name after its arguments.
 async function writeIndexOf(seed, collection, method, match) {
   const gameId = await reseed(seed);
-  const original = collection[method].bind(collection);
   let index = null;
-  vi.spyOn(collection, method).mockImplementation((...args) => {
-    if (index == null && match(...args)) index = writeCount() + 1;
-    return original(...args);
-  });
+  for (const name of [method].flat()) {
+    const original = collection[name].bind(collection);
+    vi.spyOn(collection, name).mockImplementation((...args) => {
+      if (index == null && match(...args, name)) index = writeCount() + 1;
+      return original(...args);
+    });
+  }
   await drive(() => GameState.nextGamePhaseAsync(gameId));
   return index;
 }
+
+// The account a cards row is written for, by an insert or by an upsert's insert.
+const cardsRowUser = (...args) =>
+  args.at(-1) === 'insertAsync' ? args[0].userId : args[1]?.$setOnInsert?.userId;
 
 const APPROVED_ROW = expect.objectContaining({ userId: 'c', status: 'approved' });
 
@@ -487,8 +494,8 @@ describe.each([
     const seated = await writeIndexOf(
       seed,
       Cards,
-      'upsertAsync',
-      (_selector, modifier) => modifier.$setOnInsert?.userId === 'c'
+      ['insertAsync', 'upsertAsync'],
+      (...args) => cardsRowUser(...args) === 'c'
     );
     const gameId = await reseed(seed);
     crashAtWrite(seated, 'after');

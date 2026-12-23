@@ -2569,17 +2569,20 @@ describe('the deal seats a guest the owner let in', () => {
       const game = await seed({ ranked: false });
       await robot(game._id, 0);
       await guest(game._id, 'gus');
-      const upsert = Cards.upsertAsync.bind(Cards);
       let taken = false;
-      // Just after the seat's cards row.
-      vi.spyOn(Cards, 'upsertAsync').mockImplementation(async (selector, modifier) => {
-        const result = await upsert(selector, modifier);
-        if (!taken && modifier.$setOnInsert?.userId === 'gus') {
-          taken = true;
-          await Games.updateAsync(game._id, { $inc: { step: 1 } });
-        }
-        return result;
-      });
+      // Just after the seat's cards row, inserted or upserted.
+      for (const name of ['insertAsync', 'upsertAsync']) {
+        const write = Cards[name].bind(Cards);
+        vi.spyOn(Cards, name).mockImplementation(async (...args) => {
+          const result = await write(...args);
+          const userId = name === 'insertAsync' ? args[0].userId : args[1].$setOnInsert?.userId;
+          if (!taken && userId === 'gus') {
+            taken = true;
+            await Games.updateAsync(game._id, { $inc: { step: 1 } });
+          }
+          return result;
+        });
+      }
 
       const gameDoc = await deal(game._id);
 

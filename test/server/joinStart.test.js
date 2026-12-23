@@ -293,22 +293,24 @@ describe('the deal writing a missing cards row', () => {
     await expect(call('joinGame', { gameId })).rejects.toThrow();
     crashAtWrite(null);
     const seat = await Players.findOneAsync({ gameId, userId: late._id });
-    const read = Cards.findOneAsync.bind(Cards);
     let joined = false;
-    // The deal finds no cards row for the seat, and the player's next join writes one just
-    // after.
-    vi.spyOn(Cards, 'findOneAsync').mockImplementation(async (selector, ...rest) => {
-      const found = await read(selector, ...rest);
-      if (!joined && selector?.playerId === seat._id && !found) {
-        joined = true;
-        await joinGameAsync(gameId, late);
-      }
-      return found;
-    });
+    // The player's next join writes the seat's cards row just before the deal writes it,
+    // whichever way the deal writes it.
+    for (const name of ['upsertAsync', 'insertAsync']) {
+      const write = Cards[name].bind(Cards);
+      vi.spyOn(Cards, name).mockImplementation(async (first, ...rest) => {
+        if (!joined && first?.playerId === seat._id) {
+          joined = true;
+          await joinGameAsync(gameId, late);
+        }
+        return await write(first, ...rest);
+      });
+    }
     await loginAs(owner._id);
 
     await call('startGame', { gameId });
 
+    expect(joined).toBe(true);
     const rows = await Cards.find({ playerId: seat._id }).fetchAsync();
     expect(rows).toHaveLength(1);
     expect(rows[0].handCards).toHaveLength(9);

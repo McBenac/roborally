@@ -124,6 +124,43 @@ describe('a join beside the start', () => {
   });
 });
 
+describe('a second start', () => {
+  const startLines = async (gameId) =>
+    (await Chat.find({ gameId }).fetchAsync()).filter((c) => c.message.startsWith('Game started'));
+
+  it('is refused when it reads the game after the first one claimed it', async () => {
+    const { owner, gameId } = await lobby();
+    await loginAs(owner._id);
+    const first = call('startGame', { gameId });
+    // Past the first start's claim, inside the pause before the game is marked started.
+    await pause(50);
+
+    await expect(call('startGame', { gameId })).rejects.toMatchObject({
+      error: 409,
+      reason: 'Game already started.',
+    });
+    await first;
+
+    expect(await startLines(gameId)).toHaveLength(1);
+    expect((await Games.findOneAsync(gameId)).started).toBe(true);
+    await expectEveryRobotPlaced(gameId, 2);
+  });
+
+  it('goes ahead when the claim before it is one a server lost on the way', async () => {
+    const { owner, gameId } = await lobby();
+    await Games.updateAsync(gameId, {
+      $set: { lastStepAt: new Date(Date.now() - 60_000) },
+      $inc: { step: 1 },
+    });
+    await loginAs(owner._id);
+
+    await call('startGame', { gameId });
+
+    expect(await startLines(gameId)).toHaveLength(1);
+    await expectEveryRobotPlaced(gameId, 2);
+  });
+});
+
 describe('a join cut off between its two rows', () => {
   // The player row is the join's first write.
   async function cutOffJoin(gameId) {

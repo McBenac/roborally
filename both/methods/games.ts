@@ -58,10 +58,11 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
   } else {
     // A seat in a started game goes through a request the owner answers, and the deal, or the
     // approval itself while the players program, gives it a start point and a robotId within
-    // the seats the deck was sized for — see `insertJoinerAsync` in both/gamestate.ts. A lobby
-    // has no `lastStepAt` until the start's claim, and from that claim on the start may have
-    // read its players already.
-    if (game.started || game.lastStepAt) throw new Meteor.Error(403, 'Game already started.');
+    // the seats the deck was sized for — see `insertJoinerAsync` in both/gamestate.ts. From
+    // the start's claim on, the start may have read its players already.
+    if (game.started || startUnderWay(game)) {
+      throw new Meteor.Error(403, 'Game already started.');
+    }
     // A seat taken again would undo the owner's removal at once.
     const removed = await JoinRequests.findOneAsync({
       _id: joinRequestId(gameId, user!._id),
@@ -75,6 +76,17 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
   }
   await game.chatAsync(`${author} joined the game`, gameId);
   return true;
+}
+
+// How long the start's claim keeps a second start and new joins out. The start places the
+// robots and marks the game started well inside it; a claim older than this is one a server
+// lost between the claim and the start, and the lobby is open again.
+const START_CLAIM_MS = 10_000;
+
+// A lobby has no `lastStepAt` until the start's claim, and a start the seats refused sets
+// it back to null.
+function startUnderWay(game: Game) {
+  return game.lastStepAt != null && Date.now() - game.lastStepAt.getTime() < START_CLAIM_MS;
 }
 
 // The seat itself, checked again once it is written: the checks above read the game before
@@ -574,8 +586,11 @@ export const startGame = createMethod({
     if (game.userId !== user._id) {
       throw new Meteor.Error(403, 'Only the owner can start the game.');
     }
-    // A second start would put every robot of a running game back on its start point.
-    if (game.started) throw new Meteor.Error(409, 'Game already started.');
+    // A second start would put every robot of a running game back on its start point. One
+    // that reads the game after the first one's claim would win a claim of its own.
+    if (game.started || startUnderWay(game)) {
+      throw new Meteor.Error(409, 'Game already started.');
+    }
     // A board the catalog lost: the lobby shows the pit, and the owner picks another.
     if (!BoardBox.hasBoard(game.boardName)) {
       throw new Meteor.Error(409, 'Board not available');

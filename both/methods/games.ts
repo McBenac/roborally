@@ -195,12 +195,12 @@ export async function removePlayerAsync(
       if ((await Cards.removeAsync(playerCards._id)) === 0) return;
       const deck = await Decks.findOneAsync({ gameId });
       if (deck) {
-        for (const c of playerCards.handCards) {
-          if (c >= 0) deck.cards.push(c);
-        }
-        for (const c of playerCards.chosenCards) {
-          if (c >= 0) deck.cards.push(c);
-        }
+        // Each card once: a card placed in a register stays in the hand until the submit,
+        // and a locked register holds one the hand does not. EMPTY slots are no cards.
+        const held = new Set(
+          [...playerCards.handCards, ...playerCards.chosenCards].filter((c) => c >= 0)
+        );
+        deck.cards.push(...held);
         await deck.saveAsync();
       }
     }

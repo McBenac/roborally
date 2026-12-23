@@ -459,16 +459,20 @@ describe('leaveGame', () => {
     await Cards.insertAsync({
       gameId,
       userId: user._id,
-      handCards: [11, 12],
+      // Placing a card in a register leaves it in the hand, so 11 and 12 are in both lists;
+      // 21 sits in a locked register, which holds a card the hand does not.
+      handCards: [11, 12, 13],
       // EMPTY (-1) slots must not be returned as if they were cards.
-      chosenCards: [20, CardLogic.EMPTY, 21, CardLogic.EMPTY, CardLogic.EMPTY],
+      chosenCards: [11, CardLogic.EMPTY, 12, CardLogic.EMPTY, 21],
     });
     await Decks.insertAsync({ gameId, cards: [1], optionCards: [], discardedOptionCards: [] });
 
     await call('leaveGame', { gameId: gameId });
 
     const deck = await Decks.findOneAsync({ gameId });
-    expect([...deck.cards].sort((a, b) => a - b)).toEqual([1, 11, 12, 20, 21]);
+    // Each card once: a programmed card counted from the hand and from its register would
+    // be in the deck twice, and two robots could later be dealt the same one.
+    expect([...deck.cards].sort((a, b) => a - b)).toEqual([1, 11, 12, 13, 21]);
     expect(await Cards.find({ gameId, userId: user._id }).countAsync()).toBe(0);
     expect(await Players.find({ gameId, userId: user._id }).countAsync()).toBe(0);
   });

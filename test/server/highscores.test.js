@@ -672,3 +672,57 @@ describe('rebuilding', () => {
     expect(await Highscores.find().countAsync()).toBe(0);
   });
 });
+
+// Wins, renames, admin actions, the hourly job and startup all rebuild, and two can overlap:
+// two games ending together, or a win during the hourly run. Each build clears the lists and
+// then inserts row by row, so overlapping builds must not interleave.
+describe('overlapping rebuilds', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  async function twoPlayersOneWin() {
+    const gameId = await wonGame('ann');
+    await playedGame(gameId, 'ann');
+    await playedGame(gameId, 'bob');
+  }
+
+  it('leave the same rows as one build on its own', async () => {
+    await twoPlayersOneWin();
+    await buildHighscores();
+    const alone = { mostWon: await listOf('mostWon'), mostPlayed: await listOf('mostPlayed') };
+
+    await Promise.all([buildHighscores(), buildHighscores(), buildHighscores()]);
+
+    expect(await Highscores.find().countAsync()).toBe(3);
+    expect({ mostWon: await listOf('mostWon'), mostPlayed: await listOf('mostPlayed') }).toEqual(
+      alone
+    );
+  });
+
+  it('count a win recorded while an earlier build is still running', async () => {
+    await twoPlayersOneWin();
+
+    const first = buildHighscores();
+    await wonGame('bob');
+    await Promise.all([first, buildHighscores()]);
+
+    expect(await listOf('mostWon')).toEqual([
+      { name: 'ann', value: 1, rank: 1 },
+      { name: 'bob', value: 1, rank: 2 },
+    ]);
+  });
+
+  it('keep running in turn after one of them fails', async () => {
+    await twoPlayersOneWin();
+    vi.spyOn(Highscores, 'removeAsync').mockRejectedValueOnce(new Error('simulated write failure'));
+
+    const results = await Promise.allSettled([
+      buildHighscores(),
+      buildHighscores(),
+      buildHighscores(),
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
+    expect(results[0].reason.message).toBe('simulated write failure');
+    expect(await Highscores.find().countAsync()).toBe(3);
+  });
+});

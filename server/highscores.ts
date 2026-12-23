@@ -22,10 +22,23 @@ interface Standing {
   times: number[];
 }
 
+// The build in progress or the last one to finish. Wins, renames, admin actions, the hourly
+// job and startup all rebuild, and a build clears the lists before it inserts them row by
+// row, so two that overlap would leave both sets of rows. Each build waits for the one before
+// it, whether that one succeeded or failed, and then reads the collections afresh. The app
+// runs as one process, so an in-process chain is enough.
+let lastBuild: Promise<void> = Promise.resolve();
+
 // Both lists count per account's `userId`, never per name: a username can change, and
 // accounts older than the unique-username rule can share one. Two rows that look alike are
 // honest; one row that merged two accounts' counts was not.
-export async function buildHighscores() {
+export function buildHighscores(): Promise<void> {
+  const run = () => rebuild();
+  lastBuild = lastBuild.then(run, run);
+  return lastBuild;
+}
+
+async function rebuild() {
   console.log('Building Highscores');
 
   // `winnerUserId` is written only where there is a real winner: a game still in progress

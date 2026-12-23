@@ -113,9 +113,8 @@ const board = () => document.getElementById('board')!;
 const robot = (id = '0') => document.querySelector<HTMLElement>(`.robot.r${id}`)!;
 const chips = (label: string) =>
   [...screen.getByRole('list', { name: label }).querySelectorAll('li')].map((li) => ({
-    name: li.textContent,
+    name: li.querySelector('.sr-only')!.textContent,
     state: li.dataset.state,
-    icon: li.querySelector('svg')!.dataset.icon,
   }));
 
 describe('the page', () => {
@@ -682,39 +681,32 @@ describe('the announce strip', () => {
     renderAt(<Board />);
 
     expect(chips('Registers')).toEqual([
-      { name: 'register 1', state: 'done', icon: 'check-circle' },
-      { name: 'register 2', state: 'done', icon: 'check-circle' },
-      { name: 'register 3', state: 'active', icon: 'arrow-right-circle' },
-      { name: 'register 4', state: 'pending', icon: 'circle' },
-      { name: 'register 5', state: 'pending', icon: 'circle' },
+      { name: 'register 1, done', state: 'done' },
+      { name: 'register 2, done', state: 'done' },
+      { name: 'register 3', state: 'active' },
+      { name: 'register 4', state: 'pending' },
+      { name: 'register 5', state: 'pending' },
     ]);
     expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('register 3');
   });
 
-  it('abbreviates every label once the board is too narrow for the full ones', async () => {
-    const { game } = await openBoard({
-      game: { announce: true, playPhaseCount: 3, playPhase: GameState.PLAY_PHASE.LASERS },
-    });
-    // 12 tiles at 36px is a 432px strip, under the 510px the full labels need.
-    boardWidth = game.board().width * 36;
+  // Which of the two shows is a container query's business, which jsdom does not run.
+  it('carries a short and a longer label, hidden from a screen reader', async () => {
+    await openBoard({ game: { announce: true } });
 
     renderAt(<Board />);
 
-    expect(chips('Registers').map((chip) => chip.name)).toEqual([
-      'reg 1',
-      'reg 2',
-      'reg 3',
-      'reg 4',
-      'reg 5',
+    const labels = (list: string) =>
+      [...screen.getByRole('list', { name: list }).querySelectorAll('li')].map((li) =>
+        [...li.querySelectorAll('[aria-hidden="true"]')].map((label) => label.textContent)
+      );
+    expect(labels('Registers')).toEqual([1, 2, 3, 4, 5].map((n) => [`${n}`, `reg ${n}`]));
+    expect(labels('Play phases')).toEqual([
+      ['bots', 'move bots'],
+      ['board', 'move board'],
+      ['lasers', 'fire lasers'],
+      ['checks', 'checkpoints'],
     ]);
-    expect(chips('Play phases').map((chip) => chip.name)).toEqual([
-      'bots',
-      'board',
-      'lasers',
-      'checks',
-    ]);
-    // The state each chip reports is the full label's, abbreviated or not.
-    expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('reg 3');
   });
 
   it('walks the play phases, marking everything before the current one done', async () => {
@@ -723,8 +715,8 @@ describe('the announce strip', () => {
     renderAt(<Board />);
 
     expect(chips('Play phases').map((chip) => [chip.name, chip.state])).toEqual([
-      ['move bots', 'done'],
-      ['move board', 'done'],
+      ['move bots, done', 'done'],
+      ['move board, done', 'done'],
       ['fire lasers', 'active'],
       ['checkpoints', 'pending'],
     ]);

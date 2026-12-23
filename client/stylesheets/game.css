@@ -166,13 +166,13 @@
 
   /* The room the board may take, which Board.tsx measures: the column's width, and the window
      less what stands over and under the board (the navbar and page padding 72px, the panel's
-     34px, the strip's 88px, the page's foot 16px, the footer 40px). */
+     34px, the strip's 48px, the page's foot 16px, the footer 40px). */
   .board-space {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
-    height: calc(100dvh - 250px);
+    height: calc(100dvh - 210px);
     visibility: hidden;
     pointer-events: none;
   }

@@ -21,11 +21,8 @@ import { tileSizeFor } from '../../lib/boardFit.ts';
 import type { BoardFit } from '../../lib/boardFit.ts';
 import { markerSrc, robotSrc } from '../../lib/robotPictures.ts';
 import { useRouteParam } from '../useRouteParam.ts';
-import { ArrowRightCircle } from '../icons/ArrowRightCircle.tsx';
 import { ArrowsHorizontal } from '../icons/ArrowsHorizontal.tsx';
 import { ArrowsVertical } from '../icons/ArrowsVertical.tsx';
-import { CheckCircle } from '../icons/CheckCircle.tsx';
-import { Circle } from '../icons/Circle.tsx';
 import { accountRobotShape } from '../users/robotShape.ts';
 import { accountName, UserName } from '../users/UserName.tsx';
 import { Tiles } from './Tiles.tsx';
@@ -37,37 +34,31 @@ const MISSING =
 const MISSING_CARD =
   'max-w-[70%] rounded-panel border-2 border-teal bg-navy/94 px-8 py-6 text-center text-white shadow-panel';
 
+// The strip is a container: from 800px of it the chips read their longer labels, and under
+// 440px the letters and the gaps shrink, so the row never wraps.
 const CHIP =
-  'flex h-[30px] items-center justify-center gap-[0.45em] rounded-card font-semibold tracking-[.04em] whitespace-nowrap uppercase';
-// The label may not wrap, so the font is sized from the strip's own width (`@container`
-// on it) and capped at the 12px it reads at when there is room. The rate is what the
-// longest label of that set fits in its column: CHECKPOINTS is 8.9em with its icon in a
-// quarter, REGISTER 5 7.4em in a fifth, CHECKS 5.8em. Both rows of a set share a rate, so
-// the two lines match.
-const CHIP_TEXT = 'text-[length:min(0.75rem,2.5cqi)]';
-const CHIP_TEXT_SHORT = 'text-[length:min(0.75rem,4cqi)]';
-// Sized in `em` so the icon shrinks with the label it sits next to.
-const CHIP_ICON = 'size-[1.15em] shrink-0';
+  'relative flex h-[30px] items-center justify-center rounded-card text-[10px] font-semibold tracking-[.02em] whitespace-nowrap uppercase @min-[440px]:text-xs @min-[440px]:tracking-[.04em]';
+const REGISTER_CHIP = 'min-w-[21px] flex-none @min-[440px]:min-w-[30px] @min-[440px]:px-2';
+const PHASE_CHIP = 'min-w-0 flex-auto';
+const NARROW_LABEL = '@min-[800px]:hidden';
+const WIDE_LABEL = 'hidden @min-[800px]:inline';
 // Each state carries the whole of its own colour, so no two utilities for one property
-// ever sit on the chip together.
-const CHIP_PENDING = 'bg-white/8 text-white/60';
-const CHIP_ACTIVE = 'bg-teal text-navy';
-const CHIP_DONE = 'bg-checkpoint-visited text-white';
-const CHIP_ROW = 'm-0 grid list-none gap-1 p-0';
-// The strip's box at game over: two 30px chip rows, the 4px between them and 6px of padding.
-const WINNER_BAR =
-  'mx-auto mb-3 flex h-19 min-w-[min(312px,100%)] items-center gap-1 rounded-control bg-navy-deep p-1.5 text-center';
-const STRIP =
-  'announce-bar mx-auto mb-3 flex min-w-[min(312px,100%)] gap-1 rounded-control bg-navy-deep p-1.5';
+// ever sit on the chip together. The green is darker than a visited checkpoint's: the state
+// is told by colour alone, and white text on that one is hard to read.
+const CHIP_PENDING = 'bg-white/8 text-white/78';
+const CHIP_ACTIVE = 'bg-teal text-navy-deep';
+const CHIP_DONE = 'bg-[#357c35] text-white';
+const CHIP_ROW = 'm-0 flex list-none gap-[3px] p-0 @min-[440px]:gap-1';
+const STRIP_BOX =
+  '@container mx-auto mb-2 flex h-10 min-w-[min(380px,100%)] items-center rounded-control bg-navy-deep p-[5px]';
+const STRIP = `announce-bar ${STRIP_BOX}`;
+// Sized from the strip so a long name fits on the one line; twenty wide capitals end in dots.
+const WINNER =
+  'm-0 min-w-0 flex-1 truncate text-center text-[length:min(18px,3.2cqi)] leading-tight';
+// The margins are the gap between the registers and the phases.
 const FIT_BUTTON =
-  'flex w-9 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-card border border-white/22 bg-transparent p-0 text-white/78 hover:border-white/40 hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'ml-1.5 flex w-8 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-card border border-white/22 bg-transparent p-0 @min-[440px]:ml-2.5 @min-[440px]:w-9 text-white/78 hover:border-white/40 hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 
-/**
- * The board width under which the chips read their short labels. The full ones need a
- * 458px row to stay at 12px, beside the 40px of the fit button and the strip's padding;
- * under that, abbreviating reads better than shrinking them.
- */
-const SHORT_CHIP_WIDTH = 510;
 /** The tile size before the board has been measured, and when there is nothing to measure. */
 const DEFAULT_TILE_SIZE = 50;
 /** How far in from the robot's facing edge a beam starts. */
@@ -84,8 +75,9 @@ type ChipState = 'pending' | 'active' | 'done';
 
 interface Chip {
   name: string;
-  // What a narrow strip draws instead. See SHORT_CHIP_WIDTH.
-  short: string;
+  // What the strip draws: `wide` where there is room, else `narrow`.
+  wide: string;
+  narrow: string;
   state: ChipState;
 }
 
@@ -100,22 +92,12 @@ function chipClass(state: ChipState) {
   }
 }
 
-function ChipIcon({ state }: { state: ChipState }) {
-  switch (state) {
-    case 'active':
-      return <ArrowRightCircle className={CHIP_ICON} />;
-    case 'done':
-      return <CheckCircle className={CHIP_ICON} />;
-    default:
-      return <Circle className={CHIP_ICON} />;
-  }
-}
-
 /** The five register chips. The template's `registerPhases` helper. */
 export function registerChips(game: Game): Chip[] {
   return [1, 2, 3, 4, 5].map((register) => ({
     name: `register ${register}`,
-    short: `reg ${register}`,
+    wide: `reg ${register}`,
+    narrow: `${register}`,
     state:
       game.playPhaseCount === register
         ? 'active'
@@ -125,7 +107,7 @@ export function registerChips(game: Game): Chip[] {
   }));
 }
 
-const PLAY_PHASE_NAMES: [phase: string, name: string, short: string][] = [
+const PLAY_PHASE_NAMES: [phase: string, name: string, narrow: string][] = [
   [GameState.PLAY_PHASE.MOVE_BOTS, 'move bots', 'bots'],
   [GameState.PLAY_PHASE.MOVE_BOARD, 'move board', 'board'],
   [GameState.PLAY_PHASE.LASERS, 'fire lasers', 'lasers'],
@@ -139,12 +121,12 @@ const PLAY_PHASE_NAMES: [phase: string, name: string, short: string][] = [
  */
 export function playPhaseChips(game: Game): Chip[] {
   let finished = true;
-  return PLAY_PHASE_NAMES.map(([phase, name, short]) => {
+  return PLAY_PHASE_NAMES.map(([phase, name, narrow]) => {
     if (phase === game.playPhase) {
       finished = false;
-      return { name, short, state: 'active' };
+      return { name, wide: name, narrow, state: 'active' };
     }
-    return { name, short, state: finished ? 'done' : 'pending' };
+    return { name, wide: name, narrow, state: finished ? 'done' : 'pending' };
   });
 }
 
@@ -156,25 +138,34 @@ function unlit(chips: Chip[]): Chip[] {
 function ChipRow({
   chips,
   label,
-  columns,
-  short,
+  className,
+  chipClassName,
 }: {
   chips: Chip[];
   label: string;
-  columns: string;
-  short: boolean;
+  className: string;
+  chipClassName: string;
 }) {
   return (
-    <ol className={`${CHIP_ROW} ${columns}`} aria-label={label}>
+    <ol className={`${CHIP_ROW} ${className}`} aria-label={label}>
       {chips.map((chip) => (
         <li
           key={chip.name}
-          className={`${CHIP} ${short ? CHIP_TEXT_SHORT : CHIP_TEXT} ${chipClass(chip.state)}`}
+          className={`${CHIP} ${chipClassName} ${chipClass(chip.state)}`}
           aria-current={chip.state === 'active' ? 'step' : undefined}
           data-state={chip.state}
         >
-          <ChipIcon state={chip.state} />
-          {short ? chip.short : chip.name}
+          {/* The whole name, and in words what the color tells. */}
+          <span className="sr-only">
+            {chip.name}
+            {chip.state === 'done' && ', done'}
+          </span>
+          <span className={NARROW_LABEL} aria-hidden="true">
+            {chip.narrow}
+          </span>
+          <span className={WIDE_LABEL} aria-hidden="true">
+            {chip.wide}
+          </span>
         </li>
       ))}
     </ol>
@@ -510,7 +501,6 @@ export function Board() {
   }
 
   const boardWidth = board.width * tileSize;
-  const shortChipLabels = boardWidth < SHORT_CHIP_WIDTH;
   const playerCnt = players.length;
   const you = (player: Player) =>
     player.userId === userId ? 'You' : (names.get(player._id) ?? player.name);
@@ -565,8 +555,8 @@ export function Board() {
         // The notice takes the strip's place and its box, so the board under it stays put:
         // a finished game can still be looked at, as the template had it. The card panel's
         // heading already says "Game over".
-        <div className={WINNER_BAR} style={{ width: `${boardWidth}px` }}>
-          <h3 className="m-0 min-w-0 flex-1 text-lg leading-tight">
+        <div className={STRIP_BOX} style={{ width: `${boardWidth}px` }}>
+          <h3 className={WINNER}>
             <UserName userId={game.winnerUserId} name={game.winner ?? ''} /> has won the game!
           </h3>
           <FitButton fit={fit} onToggle={toggleFit} />
@@ -576,18 +566,18 @@ export function Board() {
         // wide as the board under it, and stays up, unlit, while the players program, so the
         // board does not drop when a register starts.
         <div className={STRIP} style={{ width: `${boardWidth}px` }}>
-          <div className="@container flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 gap-1.5 @min-[440px]:gap-2.5">
             <ChipRow
               chips={game.announce ? registerChips(game) : unlit(registerChips(game))}
               label="Registers"
-              columns="grid-cols-5"
-              short={shortChipLabels}
+              className="flex-none"
+              chipClassName={REGISTER_CHIP}
             />
             <ChipRow
               chips={game.announce ? playPhaseChips(game) : unlit(playPhaseChips(game))}
               label="Play phases"
-              columns="grid-cols-4"
-              short={shortChipLabels}
+              className="min-w-0 flex-1"
+              chipClassName={PHASE_CHIP}
             />
           </div>
           <FitButton fit={fit} onToggle={toggleFit} />

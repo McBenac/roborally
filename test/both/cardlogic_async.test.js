@@ -6,6 +6,7 @@ import {
   CardLogic,
   forceSubmitStragglersAsync,
   scheduleAutoSubmit,
+  startProgramTimerAsync,
   startTimerIfLastOwingAsync,
 } from '../../both/cardlogic.ts';
 import { GameLogic } from '../../both/gamelogic.ts';
@@ -388,11 +389,12 @@ describe('submitCardsAsync', () => {
 
 // Hand a caller a stale game instance: the real read happens, then another driver's
 // claim lands before the caller gets to write. This is the race every claim closes.
-function claimBehindTheNextRead() {
+// `$set` is what that other driver's claim wrote besides the step.
+function claimBehindTheNextRead($set) {
   const read = Games.findOneAsync.bind(Games);
   vi.spyOn(Games, 'findOneAsync').mockImplementationOnce(async (...args) => {
     const game = await read(...args);
-    await Games.updateAsync(game._id, { $inc: { step: 1 } });
+    await Games.updateAsync(game._id, { ...($set ? { $set } : {}), $inc: { step: 1 } });
     return game;
   });
 }
@@ -460,12 +462,46 @@ describe('submitCardsAsync: the turn is claimed, not just written', () => {
       chosenCards: [1, 2, 3, 4, 5],
     });
     const nextPhase = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
-    claimBehindTheNextRead();
+    // The winner is another submit's drive, which stops the clock as it takes the turn.
+    claimBehindTheNextRead({ timer: -1, timerStartedAt: null });
 
     await CardLogic.submitCardsAsync(player);
 
     expect(nextPhase).not.toHaveBeenCalled();
-    expect((await Games.findOneAsync(game._id)).timer).toBe(1);
+    expect((await Games.findOneAsync(game._id)).step).toBe(game.step + 1);
+  });
+
+  // Two last submits a moment apart: the first still counts the second as owing and arms
+  // the clock, and that claim lands between the second's read and its own claim. Nobody
+  // drove the turn until the resume sweep found it a minute later.
+  it('drives the turn when the claim it lost was a clock armed for nobody', async () => {
+    vi.useFakeTimers();
+    const game = await insertGame();
+    const ann = await insertPlayer(game._id, { name: 'ann', userId: 'ann' });
+    const bob = await insertPlayer(game._id, { name: 'bob', userId: 'bob' });
+    await insertCards(ann._id, game._id, { userId: 'ann', handCards: [1, 2, 3, 4, 5] });
+    await insertCards(bob._id, game._id, { userId: 'bob', handCards: [6, 7, 8, 9, 10] });
+    const nextPhase = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+    await CardLogic.markSubmittedAsync(ann);
+    const seenByAnn = await Games.findOneAsync(game._id); // bob still owes
+    await CardLogic.markSubmittedAsync(bob);
+    const read = Games.findOneAsync.bind(Games);
+    vi.spyOn(Games, 'findOneAsync').mockImplementationOnce(async (...args) => {
+      const stale = await read(...args);
+      await startProgramTimerAsync(seenByAnn);
+      return stale;
+    });
+
+    await CardLogic.driveAfterSubmitAsync(game._id);
+
+    expect(nextPhase).toHaveBeenCalledTimes(1);
+    expect(nextPhase).toHaveBeenCalledWith(game._id);
+    const gameDoc = await Games.findOneAsync(game._id);
+    expect(gameDoc.timer).toBe(-1);
+    expect(gameDoc.timerStartedAt).toBeNull();
+    // The clock ann armed runs out on a turn already under way and does nothing.
+    await vi.advanceTimersByTimeAsync(GameLogic.TIMER * 1000 + 2500 + 10);
+    expect(nextPhase).toHaveBeenCalledTimes(1);
   });
 });
 

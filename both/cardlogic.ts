@@ -13,6 +13,10 @@ export interface CardType {
   name: string;
 }
 
+// How often a submit's drive reads the game again after losing its claim. Each retry
+// follows a claim somebody else made in between, so a handful covers any burst of them.
+const DRIVE_CLAIM_TRIES = 5;
+
 // Exported so the cron watchdog can re-drive a timer the server lost — see
 // "Recover stalled programming timers" in server/cron.ts. Recovery deliberately reuses
 // this exact function rather than reimplementing it, so the two cannot drift; the guards
@@ -458,20 +462,26 @@ export class CardLogic {
 
   // The drive half: start the clock for the last player owing, or the turn when nobody is.
   static async driveAfterSubmitAsync(gameId: string) {
-    // Read as late as possible: both writes below are claims, and the `step` this read
-    // carries is what they are conditional on. Two submits for the same straggler — the
-    // client's timer-0 playCards and the server's own auto-submit — both see the same
-    // count, but only one of them wins the claim and drives the turn. A claim lost to
-    // another player's concurrent submit leaves the game to that submit.
-    // The id is a player's `gameId` or a game just read, and a player always belongs to a
-    // game, the same invariant collections/players.ts asserts on.
-    const game = (await Games.findOneAsync(gameId))!;
-    // Past PROGRAM the turn has its driver: a `timer: -1` claim here would take the game
-    // from it, and the phase machine's PLAY case would then deal in the middle of a turn.
-    if (game.gamePhase !== GameState.PHASE.PROGRAM) return;
-    if ((await startTimerIfLastOwingAsync(game)) > 0) return;
-    if (!(await game.advanceAsync({ $set: { timer: -1, timerStartedAt: null } }))) return;
-    return await GameState.nextGamePhaseAsync(gameId);
+    for (let attempt = 0; attempt < DRIVE_CLAIM_TRIES; attempt++) {
+      // Read as late as possible: both writes below are claims, and the `step` this read
+      // carries is what they are conditional on. Two submits for the same straggler — the
+      // client's timer-0 playCards and the server's own auto-submit — both see the same
+      // count, but only one of them wins the claim and drives the turn.
+      // The id is a player's `gameId` or a game just read, but a retry reads it again after
+      // a lost claim, and by then everyone can have left it.
+      const game = await Games.findOneAsync(gameId);
+      // Past PROGRAM the turn has its driver: a `timer: -1` claim here would take the game
+      // from it, and the phase machine's PLAY case would then deal in the middle of a turn.
+      if (!game || game.gamePhase !== GameState.PHASE.PROGRAM) return;
+      // A lost claim that left the clock stopped was another submit's drive, which has the
+      // turn. One that left a clock on the game was armed by a submit that still counted
+      // this player as owing, and nobody drives that turn unless this call does.
+      if (attempt > 0 && game.timer === -1) return;
+      if ((await startTimerIfLastOwingAsync(game)) > 0) return;
+      if (await game.advanceAsync({ $set: { timer: -1, timerStartedAt: null } })) {
+        return await GameState.nextGamePhaseAsync(gameId);
+      }
+    }
   }
 
   static getOptionTitle(name: string) {

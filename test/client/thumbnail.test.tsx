@@ -41,6 +41,18 @@ describe('Thumbnail', () => {
     expect(preview?.style.getPropertyValue('--tile-size')).toBe(`${px}px`);
   });
 
+  // The lobby's: whole pixels, so no seam shows between two tiles.
+  it('caps the tile at the width of its container when it has to fit', () => {
+    const board = defaultBoard();
+
+    const { container } = render(<Thumbnail board={board} tileSize={32} fit />);
+
+    const preview = container.querySelector<HTMLElement>('.board-thumbnail');
+    expect(preview?.style.getPropertyValue('--tile-size')).toBe(
+      `min(32px, round(down, 100cqw / ${board.width}, 1px))`
+    );
+  });
+
   it('shows the title and the two captions', () => {
     const board = defaultBoard();
 

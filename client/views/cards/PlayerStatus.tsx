@@ -19,7 +19,7 @@ import { accountRobotShape } from '../users/robotShape.ts';
 import { UserName } from '../users/UserName.tsx';
 import { Card } from './Card.tsx';
 
-export const EYEBROW = 'text-xs font-semibold tracking-[.08em] text-muted uppercase';
+const EYEBROW = 'text-xs font-semibold tracking-[.08em] text-muted uppercase';
 const NAME = 'text-sm font-semibold wrap-anywhere';
 const PILL =
   'inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-bold tracking-[.06em] whitespace-nowrap text-white uppercase';
@@ -198,7 +198,7 @@ export function PlayerStatus({
         // .gamecard.played` to see a register resolve. Six columns make room for the
         // announced power-down card; the pill below never shares the row with it.
         <div
-          className={`smallhand mt-2 grid gap-1.5 ${powerDownPlayed ? 'grid-cols-6' : 'grid-cols-5'}`}
+          className={`smallhand mt-2 grid justify-center gap-1.5 ${powerDownPlayed ? 'grid-cols-[repeat(6,minmax(0,var(--card)))]' : 'grid-cols-[repeat(5,minmax(0,var(--card)))]'}`}
         >
           {cards.map((card, index) => (
             // Slot and content, so a reveal replaces the covered node instead of fading.

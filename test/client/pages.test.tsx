@@ -178,7 +178,7 @@ describe('the pages', () => {
     });
   });
 
-  it('/board/:id is the board on the left, the card panel and chat on the right', async () => {
+  it('/board/:id is the board on the left, the card panel on the right and the chat scrolling under it', async () => {
     const game = (await insertGame({ started: true }))!;
     await insertPlayer(game._id, { userId: 'me', name: 'me', robotId: '0', start: { x: 1, y: 2 } });
 
@@ -190,6 +190,9 @@ describe('the pages', () => {
     );
     expect(rightPanel()).toContainElement(screen.getByRole('heading', { name: 'Program cards' }));
     expect(rightPanel()).toContainElement(screen.getByRole('heading', { name: 'Chat' }));
+    const scroll = document.querySelector('.right-scroll');
+    expect(scroll).toContainElement(screen.getByRole('heading', { name: 'Chat' }));
+    expect(scroll).not.toContainElement(screen.getByRole('heading', { name: 'Program cards' }));
     expect(panels()).toHaveLength(3);
   });
 
@@ -236,7 +239,8 @@ describe('the pages', () => {
 
       const cards = screen.getByRole('heading', { name: 'Players thinking' }).closest('.panel');
       expect(cards).toContainElement(screen.getByRole('button', { name: 'Ask to join' }));
-      expect(panels()).toHaveLength(3);
+      // The board, the card panel, the other robots, the chat.
+      expect(panels()).toHaveLength(4);
     });
 
     // Until the players arrive, a seated player has no row either.

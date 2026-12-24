@@ -389,8 +389,8 @@ export class CardLogic {
     const { hand: handCards, left } = drawn!;
     console.log(`${player.name}: hand cards ${handCards.length}, new total: ${left}`);
 
-    // After the draw: cut off between the two, the hand is short, but no card is in the
-    // deck and a hand at once.
+    // After the draw. Cut off between the two writes, the drawn cards are in neither the deck
+    // nor the hand: chosen over the other order, where a card could be in both.
     const written = await Cards.updateAsync(
       { playerId: player._id },
       {

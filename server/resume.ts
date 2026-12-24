@@ -226,16 +226,31 @@ async function clearResumeAttemptsAsync(gameId: string) {
 // Both writes are guarded together, because the likeliest reason for getting here is that
 // the game no longer exists. The count goes first so that a chat insert that throws still
 // leaves the attempt recorded — the count is the safety valve, the chat line is the
-// courtesy. It is `$inc` through a plain `updateAsync`, not `advanceAsync`: this is
-// bookkeeping about the driver rather than a step the game took, and bumping `step` would
-// invalidate a claim that is still valid.
+// courtesy. It is a plain `updateAsync`, not `advanceAsync`: this is bookkeeping about the
+// driver rather than a step the game took, and bumping `step` would invalidate a claim that is
+// still valid.
+//
+// Failures can land together — after a restart every open board nudges the game at once — so
+// the count is a compare-and-set on the value read, read again when another failure wrote
+// first. Each count up to the cap is written by exactly one failure, which says what that
+// count means; a failure that finds the cap reached says nothing more.
 async function countResumeFailureAsync(gameId: string, err: unknown) {
   console.error(`resumeAsync failed for game ${gameId}`, err);
   try {
-    const game = await Games.findOneAsync(gameId);
-    if (!game) return;
-    const attempts = (game.resumeAttempts ?? 0) + 1;
-    await Games.updateAsync(gameId, { $inc: { resumeAttempts: 1 } });
+    let game;
+    let attempts;
+    do {
+      game = await Games.findOneAsync(gameId);
+      if (!game) return;
+      const counted = game.resumeAttempts ?? 0;
+      if (counted >= MAX_RESUME_ATTEMPTS) return;
+      attempts = counted + 1;
+    } while (
+      !(await Games.updateAsync(
+        { _id: gameId, resumeAttempts: game.resumeAttempts ?? { $exists: false } },
+        { $set: { resumeAttempts: attempts } }
+      ))
+    );
     await game.chatAsync(attempts >= MAX_RESUME_ATTEMPTS ? RESUME_CAPPED_CHAT : RESUME_FAILED_CHAT);
   } catch (announceErr) {
     console.error(`could not announce resume failure for ${gameId}`, announceErr);

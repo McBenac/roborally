@@ -429,6 +429,27 @@ describe('nudgeGameAsync', () => {
     await expect(nudgeGameAsync('gone', 'u1')).resolves.toBe(false);
     expect(resume).not.toHaveBeenCalled();
   });
+
+  // After a restart every open board subscribes again at once. With one failure counted
+  // already and nothing to replay from, the players' nudges all fail together: one of them
+  // is the last attempt and says the game is parked, one promises another try, and none
+  // counts past the cap.
+  it('counts failures that land together one by one, up to the cap', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const game = await stalledGame({ resumeAttempts: 1 });
+    for (const userId of ['u1', 'u2', 'u3']) await insertPlayer(game._id, { userId });
+
+    await Promise.all(['u1', 'u2', 'u3'].map((userId) => nudgeGameAsync(game._id, userId)));
+
+    const lines = (await Chat.find({ gameId: game._id }).fetchAsync()).map((c) => c.message);
+    expect(lines.sort()).toEqual(
+      [
+        'The turn could not be resumed — the server will try again shortly.',
+        'The turn could not be resumed after 3 attempts. The game is parked; it will be ended when everyone leaves.',
+      ].sort()
+    );
+    expect((await Games.findOneAsync(game._id)).resumeAttempts).toBe(MAX_RESUME_ATTEMPTS);
+  });
 });
 
 // A clock is a timeout in the process that armed it, so a restart loses every one. Each

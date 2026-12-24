@@ -167,7 +167,22 @@ export async function forceSubmitStragglersAsync(gameId: string, programRound: n
   await CardLogic.driveAfterSubmitAsync(gameId);
 }
 
+// How often a submit's verify reads the cards row again when a write landed between its read
+// and its own write. The second read finds what that write left, so a few is plenty.
+const VERIFY_TRIES = 3;
+
 async function verifySubmittedCardsAsync(player: Player) {
+  for (let tries = 0; tries < VERIFY_TRIES; tries++) {
+    const approved = await verifyOnceAsync(player);
+    if (approved) return approved;
+  }
+  throw new Meteor.Error(409, 'The cards moved while the program was being submitted.');
+}
+
+// The approved register view, or null when the cards row moved under the verify and nothing
+// was written.
+async function verifyOnceAsync(player: Player) {
+  const shown = [...player.cards];
   // check if all played cards are available from original hand...
   // Except locked cards, those are not in the hand.
   // One read for both lists: a submit running beside this one writes them together, and
@@ -224,24 +239,26 @@ async function verifySubmittedCardsAsync(player: Player) {
       )[0];
       console.warn('Handing out random card', cardIdFromHand);
       submittedCards[i] = cardIdFromHand;
-      player.cards[i] = CardLogic.RANDOM;
+      shown[i] = CardLogic.RANDOM;
     } else {
       console.error(`No available cards to fill slot ${i}!`);
       submittedCards[i] = CardLogic.EMPTY;
-      player.cards[i] = CardLogic.EMPTY;
+      shown[i] = CardLogic.EMPTY;
     }
   }
 
-  await Cards.updateAsync(
-    { playerId: player._id },
-    {
-      $set: {
-        handCards: availableCards,
-        chosenCards: submittedCards,
-      },
-    }
-  );
-  return player.cards;
+  if (!cardsDoc) return shown;
+  // Written only over the row as it was read. A second submit beside this one (two tabs, or
+  // the client's timer-0 submit beside the force-submit) can read the same short program and
+  // fill it with other random cards; written after the first one's claim, it would change a
+  // submitted program. The one that loses reads again, finds the program taken out of the
+  // hand, and plays it as it stands. An array in a selector matches the field whole.
+  const { _id, handCards, chosenCards } = cardsDoc;
+  const asRead = { _id, handCards, chosenCards } as Mongo.Selector<CardDoc>;
+  const written = await Cards.updateAsync(asRead, {
+    $set: { handCards: availableCards, chosenCards: submittedCards },
+  });
+  return written > 0 ? shown : null;
 }
 
 // How often a stay-down submit reads the registers again when they changed under its write.
@@ -447,8 +464,8 @@ export class CardLogic {
     const { hand: handCards, left } = drawn!;
     console.log(`${player.name}: hand cards ${handCards.length}, new total: ${left}`);
 
-    // After the draw: cut off between the two, the hand is short, but no card is in the
-    // deck and a hand at once.
+    // After the draw. Cut off between the two writes, the drawn cards are in neither the deck
+    // nor the hand: chosen over the other order, where a card could be in both.
     const written = await Cards.updateAsync(
       { playerId: player._id },
       {

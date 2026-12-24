@@ -49,6 +49,7 @@ services:
       - ROOT_URL=http://localhost:3000
 #      - MAIL_URL=smtp://user:password@mailhost:port
 #      - DEBUG_LOG=true
+#      - HTTP_FORWARDED_COUNT=1  # the number of reverse proxies in front of the app
       - >
         METEOR_SETTINGS={
           "ADMIN_EMAILS": [],

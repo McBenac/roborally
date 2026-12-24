@@ -316,6 +316,21 @@ describe('a join cut off between its two rows', () => {
 
     const player = await Players.findOneAsync({ gameId, userId: late._id });
     expect(await Cards.find({ playerId: player._id }).countAsync()).toBe(1);
+    expect(player.joining).toBeUndefined();
+  });
+
+  it('gives the seat back on the next try when the game no longer has room for it', async () => {
+    const { gameId } = await lobby();
+    const late = await loginAs();
+    await cutOffJoin(gameId);
+    const lines = await Chat.find({ gameId }).countAsync();
+    await Games.updateAsync(gameId, { $set: { max_player: 2 } });
+
+    await expect(call('joinGame', { gameId })).rejects.toMatchObject({ error: 403 });
+
+    expect(await Players.findOneAsync({ gameId, userId: late._id })).toBeUndefined();
+    expect(await Cards.find({ userId: late._id }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(lines);
   });
 
   it('still gets a hand at the start when nobody tries again, and no card is lost', async () => {

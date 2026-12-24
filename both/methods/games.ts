@@ -59,6 +59,13 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
     // the other, or the player would have no hand to be dealt.
     await writeCardsRowAsync(gameId, seated._id, user!._id);
     const chatId = await game.chatAsync(joinedLine(author), gameId);
+    if (seated.joining) {
+      // Cut off before its last check, the join left the seat out of the game. This try makes
+      // the check a new seat makes, and the refusals a new seat gets up front count too: the
+      // seat was written before this try read the game.
+      await checkSeatAsync(game, seated._id, chatId, game.started || startUnderWay(game));
+      return true;
+    }
     // The game, or the seat, can have gone since the reads above, before the two writes; the
     // removal that took them does not come back for what this join wrote after it.
     let gone = null;
@@ -130,11 +137,18 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
   }
   await writeCardsRowAsync(gameId, playerId, userId);
   const chatId = await game.chatAsync(joinedLine(author), gameId);
+  await checkSeatAsync(game, playerId, chatId, false);
+}
 
+// The check of `takeSeatAsync` above, for a seat whose rows are all written: the seat goes
+// into the game, or the join takes its rows back and throws. `game` is the join's own read of
+// the game, from before the seat was written; `started` is a refusal that read already gave.
+async function checkSeatAsync(game: Game, playerId: string, chatId: string, started: boolean) {
+  const { _id: gameId } = game;
   const now = await Games.findOneAsync(gameId);
   let refusal = null;
   if (!now) refusal = new Meteor.Error(404, 'Game id not found!');
-  else if (now.started || now.step !== game.step) {
+  else if (started || now.started || now.step !== game.step) {
     refusal = new Meteor.Error(403, 'Game already started.');
   } else if ((await Players.find({ gameId }).countAsync()) > now.max_player) {
     refusal = new Meteor.Error(403, 'Game is full.');

@@ -68,7 +68,7 @@ describe('SelectedBoard', () => {
 
     const preview = container.querySelector<HTMLElement>('.selected-board .board-thumbnail');
     expect(preview).toHaveStyle({ width: '264px', height: '616px' });
-    expect(preview?.style.getPropertyValue('--tile-size')).toBe('22px');
+    expect(preview?.style.getPropertyValue('--tile-size')).toMatch(/^min\(22px, /);
   });
 
   // `default` has eight start squares.

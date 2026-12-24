@@ -66,7 +66,7 @@ const playButton = () => screen.getByRole('link', { name: 'Play cards' });
 const stayDownButton = () => screen.getByRole('link', { name: 'Continue power down' });
 const powerButton = () => screen.getByRole('button', { name: /power down/i });
 const timerPill = () => screen.queryByLabelText(/seconds left/);
-const countdownState = () => document.body.firstElementChild!.firstElementChild;
+const countdownState = () => document.querySelector('.panel')!.firstElementChild;
 
 beforeEach(() => {
   resetFakeCollections();
@@ -883,7 +883,7 @@ describe('the auto-submit', () => {
 });
 
 describe('the other players', () => {
-  it('lists everyone but the caller, under a divider', async () => {
+  it('lists everyone but the caller, in a panel under their own', async () => {
     const { game } = await seat();
     await insertPlayer(game._id, { userId: 'them', name: 'them', robotId: '1' });
 
@@ -892,10 +892,27 @@ describe('the other players', () => {
     const rows = document.querySelectorAll('.other-robot');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent('them');
-    expect(document.querySelectorAll('hr.star-well')).toHaveLength(2);
+    expect(document.querySelectorAll('hr.star-well')).toHaveLength(1);
+    const [own, robots] = document.querySelectorAll('.panel');
+    expect(own).toContainElement(document.querySelector('.player-robot'));
+    expect(robots.parentElement).toHaveClass('right-scroll');
+    expect(robots).toContainElement(rows[0] as HTMLElement);
   });
 
-  it('lists nobody as "other" for a spectator, and draws no divider', async () => {
+  it('draws no panel for the other robots when there are none', async () => {
+    await seat();
+
+    renderAt(
+      <CardPanel>
+        <p>the chat</p>
+      </CardPanel>
+    );
+
+    expect(document.querySelectorAll('.panel')).toHaveLength(1);
+    expect(screen.getByText('the chat').parentElement).toHaveClass('right-scroll');
+  });
+
+  it('lists every player for a spectator, who has no row of their own', async () => {
     const game = (await insertGame())!;
     await insertPlayer(game._id, { userId: 'them', name: 'them', robotId: '1' });
     await loginAs('watcher');
@@ -1088,20 +1105,18 @@ describe("the onlooker's box", () => {
   const anyBox = () =>
     screen.queryByText(/^(You are watching|Request sent|Approved · Waiting for deal)$/);
 
-  it("sits under the heading's rule with its own rule under it, above the other players", async () => {
+  it("sits under the heading's rule, in the panel above the other players", async () => {
     await watch();
 
     renderAt(<CardPanel />);
 
     const box = screen.getByRole('button', { name: 'Ask to join' }).parentElement;
-    const [headingRule, boxRule] = rules();
-    expect(rules()).toHaveLength(2);
-    expect(headingRule.nextElementSibling).toBe(box);
-    expect(box?.nextElementSibling).toBe(boxRule);
-    expect(boxRule.nextElementSibling).toHaveClass('other-robot');
+    expect(rules()).toHaveLength(1);
+    expect(rules()[0].nextElementSibling).toBe(box);
+    expect(box?.closest('.panel')).not.toContainElement(document.querySelector('.other-robot'));
   });
 
-  it('draws no box and no rule of its own when there is nothing to ask for', async () => {
+  it('draws no box when there is nothing to ask for', async () => {
     const game = await watch();
     await ask(game._id, 'watcher', JOIN_REQUEST_STATUS.DENIED);
 
@@ -1110,11 +1125,11 @@ describe("the onlooker's box", () => {
     expect(anyBox()).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(rules()).toHaveLength(1);
-    expect(rules()[0].nextElementSibling).toHaveClass('other-robot');
+    expect(rules()[0].nextElementSibling).toBeNull();
   });
 
   // Until the rows arrive a seated player has no row either.
-  it('draws no box and no rule until the seats and the requests have arrived', async () => {
+  it('draws no box until the seats and the requests have arrived', async () => {
     await watch();
 
     renderAt(<CardPanel seatsLoaded={false} />);
@@ -1140,8 +1155,6 @@ describe("the onlooker's box", () => {
     for (const name of ['Ask to join', 'Waiting for seat', 'Cancel request', 'Give up seat']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
-    // The heading's rule and the one under the player's own row, as before.
-    expect(rules()).toHaveLength(2);
   });
 });
 

@@ -24,7 +24,7 @@ import { useGameFeed } from './useGameFeed.ts';
 const BTN =
   'inline-flex items-center justify-center rounded-control px-4 font-semibold no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const BTN_LG = `${BTN} h-12 w-full text-base`;
-const BTN_MD = `${BTN} h-10 text-sm`;
+const BTN_MD = `${BTN} h-10 text-sm max-md:h-11`;
 const PRIMARY =
   'bg-brand text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)] hover:text-white';
 const PRIMARY_OFF = 'cursor-not-allowed border-0 bg-brand text-white opacity-45';
@@ -105,7 +105,7 @@ export function GameActions() {
         <span className="mt-1 block text-xs font-semibold tracking-[.08em] text-muted uppercase">
           Game owner
         </span>
-        <UserName className="block text-2xl" userId={game.userId} name={game.author} />
+        <UserName className="block text-lg" userId={game.userId} name={game.author} />
       </h2>
       <hr className="star-well mt-3 mb-7" />
       <div className="space-y-3">

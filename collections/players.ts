@@ -74,37 +74,51 @@ export class Player {
   hasOptionCard(optionName: string) {
     return Boolean(this.optionCards[optionName]);
   }
-  // The two register writes below take the cards row the caller checked the program against
-  // (`programmerAsync` in both/methods/cards.ts), and land only on that row as it was. A
-  // submit since then, a forced one at the end of the clock, has written the registers and
-  // the hand, and a register write now would change a verified program and drop a card: the
-  // write is refused with nothing changed. The player row is written only while unsubmitted,
-  // or it would undo the cards the submit marked.
-  async chooseCardAsync(read: CardDoc, card: number, index: number) {
-    const chosenCards = [...read.chosenCards];
-    const inc = chosenCards[index] === CardLogic.EMPTY ? 1 : 0;
+  // The register's content if this index may still be changed, with the hand it was read
+  // beside. A submit takes the programmed cards out of the hand, so a programmed card missing
+  // from it means the submit has already checked the program.
+  private async openRegisterAsync(index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.notLockedCnt()) return;
+    const doc = await Cards.findOneAsync({ playerId: this._id });
+    if (!doc) return;
+    const { handCards, chosenCards } = doc;
+    const checked = chosenCards
+      .slice(0, this.notLockedCnt())
+      .some((card) => card !== CardLogic.EMPTY && !handCards.includes(card));
+    return checked ? undefined : { handCards, chosenCards };
+  }
+  // Selects on the hand as it was read, so a submit that lands in between wins.
+  private async setRegisterAsync(
+    index: number,
+    card: number,
+    face: number,
+    { handCards, chosenCards }: Pick<CardDoc, 'handCards' | 'chosenCards'>
+  ) {
+    const was = chosenCards[index] === CardLogic.EMPTY ? 0 : 1;
+    const is = card === CardLogic.EMPTY ? 0 : 1;
     chosenCards[index] = card;
-    if (Meteor.isServer) console.log('update chosen cards', index, card);
-    await writeRegistersAsync(read, chosenCards);
-    this.cards[index] = CardLogic.COVERED;
+    const written = await Cards.updateAsync(
+      // Mongo matches a whole array by value; @types/meteor only knows matching one element.
+      { playerId: this._id, handCards } as Mongo.Selector<CardDoc>,
+      { $set: { chosenCards } }
+    );
+    if (!written) return;
+    this.cards[index] = face;
     await Players.updateAsync(
-      { _id: this._id, submitted: false },
-      { $set: { cards: this.cards }, $inc: { chosenCardsCnt: inc } }
+      { _id: this._id, submitted: { $ne: true } },
+      { $set: { cards: this.cards }, $inc: { chosenCardsCnt: is - was } }
     );
   }
-  async unchooseCardsAsync(read: CardDoc, indexes: number[]) {
-    const chosenCards = [...read.chosenCards];
-    const emptied = indexes.filter((i) => chosenCards[i] !== CardLogic.EMPTY);
-    if (emptied.length === 0) return;
-    for (const i of emptied) {
-      chosenCards[i] = CardLogic.EMPTY;
-      this.cards[i] = CardLogic.EMPTY;
-    }
-    await writeRegistersAsync(read, chosenCards);
-    await Players.updateAsync(
-      { _id: this._id, submitted: false },
-      { $set: { cards: this.cards }, $inc: { chosenCardsCnt: -emptied.length } }
-    );
+  async chooseCardAsync(card: number, index: number) {
+    const open = await this.openRegisterAsync(index);
+    if (!open || !open.handCards.includes(card) || open.chosenCards.includes(card)) return;
+    if (Meteor.isServer) console.log('update chosen cards', index, card);
+    await this.setRegisterAsync(index, card, CardLogic.COVERED, open);
+  }
+  async unchooseCardAsync(index: number) {
+    const open = await this.openRegisterAsync(index);
+    if (!open || open.chosenCards[index] === CardLogic.EMPTY) return;
+    await this.setRegisterAsync(index, CardLogic.EMPTY, CardLogic.EMPTY, open);
   }
   async isOnBoardAsync() {
     const board = await this.boardAsync();
@@ -397,22 +411,6 @@ export function newPlayerDoc(
     // times a turn, and the schema requires the key.
     ablativeCoat: null,
   };
-}
-
-// The registers, written over the cards row only as the caller read it. See
-// `chooseCardAsync` above.
-async function writeRegistersAsync(read: CardDoc, chosenCards: number[]) {
-  // An array value matches the whole array field, in order; the selector type knows only
-  // the element form, hence the cast.
-  const asRead = {
-    _id: read._id,
-    chosenCards: read.chosenCards,
-    handCards: read.handCards,
-  } as unknown as Mongo.Selector<CardDoc>;
-  const written = await Cards.updateAsync(asRead, { $set: { chosenCards } });
-  if (!written) {
-    throw new Meteor.Error(409, 'The program can only be changed while programming.');
-  }
 }
 
 // The cards row a new seat gets beside its player row, for the same two callers.

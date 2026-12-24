@@ -17,14 +17,16 @@ import type { Game } from '../../../collections/games.ts';
 import { Players } from '../../../collections/players.ts';
 import type { Player, PlayerDoc, Shot } from '../../../collections/players.ts';
 import { modalAlert } from '../../helper/modalDialogs.ts';
+import { columnHeightFor, tileSizeFor } from '../../lib/boardFit.ts';
+import type { BoardFit } from '../../lib/boardFit.ts';
 import { markerSrc, robotSrc } from '../../lib/robotPictures.ts';
 import { useRouteParam } from '../useRouteParam.ts';
-import { ArrowRightCircle } from '../icons/ArrowRightCircle.tsx';
-import { CheckCircle } from '../icons/CheckCircle.tsx';
-import { Circle } from '../icons/Circle.tsx';
+import { ArrowsHorizontal } from '../icons/ArrowsHorizontal.tsx';
+import { ArrowsVertical } from '../icons/ArrowsVertical.tsx';
 import { accountRobotShape } from '../users/robotShape.ts';
 import { accountName, UserName } from '../users/UserName.tsx';
 import { Tiles } from './Tiles.tsx';
+import { useBoardFit } from './useBoardFit.ts';
 
 // The caption over a placeholder board; `board-missing` is what the test reads.
 const MISSING =
@@ -32,33 +34,32 @@ const MISSING =
 const MISSING_CARD =
   'max-w-[70%] rounded-panel border-2 border-teal bg-navy/94 px-8 py-6 text-center text-white shadow-panel';
 
+// The strip is a container: from 800px of it the chips read their longer labels, and under
+// 440px the letters and the gaps shrink, so the row never wraps.
 const CHIP =
-  'flex h-[30px] items-center justify-center gap-[0.45em] rounded-card font-semibold tracking-[.04em] whitespace-nowrap uppercase';
-// The label may not wrap, so the font is sized from the strip's own width (`@container`
-// on it) and capped at the 12px it reads at when there is room. The rate is what the
-// longest label of that set fits in its column: CHECKPOINTS is 8.9em with its icon in a
-// quarter, REGISTER 5 7.4em in a fifth, CHECKS 5.8em. Both rows of a set share a rate, so
-// the two lines match.
-const CHIP_TEXT = 'text-[length:min(0.75rem,2.5cqi)]';
-const CHIP_TEXT_SHORT = 'text-[length:min(0.75rem,4cqi)]';
-// Sized in `em` so the icon shrinks with the label it sits next to.
-const CHIP_ICON = 'size-[1.15em] shrink-0';
+  'relative flex h-[30px] items-center justify-center rounded-card text-[10px] font-semibold tracking-[.02em] whitespace-nowrap uppercase @min-[440px]:text-xs @min-[440px]:tracking-[.04em] max-md:text-[11px]';
+const REGISTER_CHIP =
+  'min-w-[21px] flex-none max-md:min-w-7 @min-[440px]:min-w-[30px] @min-[440px]:px-2';
+const PHASE_CHIP = 'min-w-0 flex-auto';
+const NARROW_LABEL = '@min-[800px]:hidden';
+const WIDE_LABEL = 'hidden @min-[800px]:inline';
 // Each state carries the whole of its own colour, so no two utilities for one property
-// ever sit on the chip together.
-const CHIP_PENDING = 'bg-white/8 text-white/60';
-const CHIP_ACTIVE = 'bg-teal text-navy';
-const CHIP_DONE = 'bg-checkpoint-visited text-white';
-const CHIP_ROW = 'm-0 grid list-none gap-1 p-0';
-// The strip's box at game over: two 30px chip rows, the 4px between them and 6px of padding.
-const WINNER_BAR =
-  'mx-auto mb-3 flex h-19 items-center justify-center rounded-control bg-navy-deep px-4 text-center';
+// ever sit on the chip together. The green is darker than a visited checkpoint's: the state
+// is told by colour alone, and white text on that one is hard to read.
+const CHIP_PENDING = 'bg-white/8 text-white/78';
+const CHIP_ACTIVE = 'bg-teal text-navy-deep';
+const CHIP_DONE = 'bg-[#357c35] text-white';
+const CHIP_ROW = 'm-0 flex list-none gap-[3px] p-0 @min-[440px]:gap-1';
+const STRIP_BOX =
+  '@container mx-auto mb-2 flex h-10 min-w-[min(380px,100%)] max-md:min-w-0 items-center rounded-control bg-navy-deep p-[5px]';
+const STRIP = `announce-bar ${STRIP_BOX}`;
+// Sized from the strip so a long name fits on the one line; twenty wide capitals end in dots.
+const WINNER =
+  'm-0 min-w-0 flex-1 truncate text-center text-[length:min(18px,3.2cqi)] leading-tight';
+// The margins are the gap between the registers and the phases.
+const FIT_BUTTON =
+  'ml-1.5 flex w-8 shrink-0 max-md:hidden [@media(height<600px)]:hidden cursor-pointer items-center justify-center self-stretch rounded-card border border-white/22 bg-transparent p-0 @min-[440px]:ml-2.5 @min-[440px]:w-9 text-white/78 hover:border-white/40 hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 
-/**
- * The board width under which the chips read their short labels. The full ones need a
- * 458px strip inside its padding to stay at 12px; under that, abbreviating reads better
- * than shrinking them.
- */
-const SHORT_CHIP_WIDTH = 470;
 /** The tile size before the board has been measured, and when there is nothing to measure. */
 const DEFAULT_TILE_SIZE = 50;
 /** How far in from the robot's facing edge a beam starts. */
@@ -75,8 +76,9 @@ type ChipState = 'pending' | 'active' | 'done';
 
 interface Chip {
   name: string;
-  // What a narrow strip draws instead. See SHORT_CHIP_WIDTH.
-  short: string;
+  // What the strip draws: `wide` where there is room, else `narrow`.
+  wide: string;
+  narrow: string;
   state: ChipState;
 }
 
@@ -91,22 +93,12 @@ function chipClass(state: ChipState) {
   }
 }
 
-function ChipIcon({ state }: { state: ChipState }) {
-  switch (state) {
-    case 'active':
-      return <ArrowRightCircle className={CHIP_ICON} />;
-    case 'done':
-      return <CheckCircle className={CHIP_ICON} />;
-    default:
-      return <Circle className={CHIP_ICON} />;
-  }
-}
-
 /** The five register chips. The template's `registerPhases` helper. */
 export function registerChips(game: Game): Chip[] {
   return [1, 2, 3, 4, 5].map((register) => ({
     name: `register ${register}`,
-    short: `reg ${register}`,
+    wide: `reg ${register}`,
+    narrow: `${register}`,
     state:
       game.playPhaseCount === register
         ? 'active'
@@ -116,7 +108,7 @@ export function registerChips(game: Game): Chip[] {
   }));
 }
 
-const PLAY_PHASE_NAMES: [phase: string, name: string, short: string][] = [
+const PLAY_PHASE_NAMES: [phase: string, name: string, narrow: string][] = [
   [GameState.PLAY_PHASE.MOVE_BOTS, 'move bots', 'bots'],
   [GameState.PLAY_PHASE.MOVE_BOARD, 'move board', 'board'],
   [GameState.PLAY_PHASE.LASERS, 'fire lasers', 'lasers'],
@@ -130,12 +122,12 @@ const PLAY_PHASE_NAMES: [phase: string, name: string, short: string][] = [
  */
 export function playPhaseChips(game: Game): Chip[] {
   let finished = true;
-  return PLAY_PHASE_NAMES.map(([phase, name, short]) => {
+  return PLAY_PHASE_NAMES.map(([phase, name, narrow]) => {
     if (phase === game.playPhase) {
       finished = false;
-      return { name, short, state: 'active' };
+      return { name, wide: name, narrow, state: 'active' };
     }
-    return { name, short, state: finished ? 'done' : 'pending' };
+    return { name, wide: name, narrow, state: finished ? 'done' : 'pending' };
   });
 }
 
@@ -147,28 +139,53 @@ function unlit(chips: Chip[]): Chip[] {
 function ChipRow({
   chips,
   label,
-  columns,
-  short,
+  className,
+  chipClassName,
 }: {
   chips: Chip[];
   label: string;
-  columns: string;
-  short: boolean;
+  className: string;
+  chipClassName: string;
 }) {
   return (
-    <ol className={`${CHIP_ROW} ${columns}`} aria-label={label}>
+    <ol className={`${CHIP_ROW} ${className}`} aria-label={label}>
       {chips.map((chip) => (
         <li
           key={chip.name}
-          className={`${CHIP} ${short ? CHIP_TEXT_SHORT : CHIP_TEXT} ${chipClass(chip.state)}`}
+          className={`${CHIP} ${chipClassName} ${chipClass(chip.state)}`}
           aria-current={chip.state === 'active' ? 'step' : undefined}
           data-state={chip.state}
         >
-          <ChipIcon state={chip.state} />
-          {short ? chip.short : chip.name}
+          {/* The whole name, and in words what the color tells. */}
+          <span className="sr-only">
+            {chip.name}
+            {chip.state === 'done' && ', done'}
+          </span>
+          <span className={NARROW_LABEL} aria-hidden="true">
+            {chip.narrow}
+          </span>
+          <span className={WIDE_LABEL} aria-hidden="true">
+            {chip.wide}
+          </span>
         </li>
       ))}
     </ol>
+  );
+}
+
+/** One button for both sizes: it shows, and says, what a press gives. */
+function FitButton({ fit, onToggle }: { fit: BoardFit; onToggle: () => void }) {
+  const label = fit === 'width' ? 'Fit board to height' : 'Fit board to width';
+  return (
+    <button
+      type="button"
+      className={FIT_BUTTON}
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+    >
+      {fit === 'width' ? <ArrowsVertical size={18} /> : <ArrowsHorizontal size={18} />}
+    </button>
   );
 }
 
@@ -389,6 +406,7 @@ export function Board() {
   );
 
   const boardRef = useRef<HTMLDivElement>(null);
+  const spaceRef = useRef<HTMLDivElement>(null);
   const [tileSize, setTileSize] = useState(DEFAULT_TILE_SIZE);
   // One element per robot, by player id, for the glide below.
   const robotEls = useRef(new Map<string, HTMLDivElement>());
@@ -405,42 +423,46 @@ export function Board() {
   const columns = board.width;
   const rows = board.height;
   const showBoard = game !== undefined;
+  const [fit, toggleFit] = useBoardFit(columns, rows);
 
-  // The tile size is the board element's width divided across the columns, re-measured
-  // on a window resize and whenever the element's own box changes. The `--tile-size`
-  // custom property is what game.css sizes the tiles, robots and markers from; the
-  // element's own width and height are pinned so the floated tiles wrap exactly once.
+  // The tile size comes from `.board-space`, an unseen box as wide and as tall as the page
+  // leaves room for. Not from the board: a board that watches itself answers its
+  // own resize. The `--tile-size` custom property is what game.css sizes the tiles, robots and
+  // markers from; the board's own width and height are pinned so the floated tiles wrap
+  // exactly once.
   useLayoutEffect(() => {
     const el = boardRef.current;
-    if (!el) return;
+    const space = spaceRef.current;
+    if (!el || !space) return;
 
     const measure = () => {
-      el.style.width = '100%';
-      const size = Math.floor(el.offsetWidth / columns);
-      el.style.setProperty('--tile-size', `${size}px`);
-      el.style.width = `${size * columns}px`;
       // One row more than the tiles: the parking row, where a robot that is out or waiting
       // to re-enter sits (removePlayerWithDelay parks at y = board.height).
+      const room = {
+        width: space.offsetWidth,
+        height: space.offsetHeight,
+        columns,
+        rows: rows + 1,
+      };
+      const size = tileSizeFor(fit, room);
+      el.style.setProperty('--tile-size', `${size}px`);
+      el.style.width = `${size * columns}px`;
       el.style.height = `${size * (rows + 1)}px`;
+      // The right column's height follows the board's; the stylesheet adds the panel round it.
+      el.closest<HTMLElement>('.board-page')?.style.setProperty(
+        '--column-height',
+        `${columnHeightFor(size, room)}px`
+      );
       setTileSize(size);
     };
     measure();
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const debounced = () => {
-      clearTimeout(timer);
-      timer = setTimeout(measure, 100);
-    };
-    window.addEventListener('resize', debounced);
-    const observer =
-      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(debounced);
-    observer?.observe(el);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('resize', debounced);
-      observer?.disconnect();
-    };
-  }, [columns, rows, showBoard]);
+    // jsdom has none.
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(space);
+    return () => observer.disconnect();
+  }, [columns, rows, showBoard, fit]);
 
   // The robot glide. A robot whose tile changed since the last render stands on its new tile
   // at once, and a transform carries it there from where it was visible. A transform, not
@@ -484,7 +506,6 @@ export function Board() {
   }
 
   const boardWidth = board.width * tileSize;
-  const shortChipLabels = boardWidth < SHORT_CHIP_WIDTH;
   const playerCnt = players.length;
   const you = (player: Player) =>
     player.userId === userId ? 'You' : (names.get(player._id) ?? player.name);
@@ -536,36 +557,38 @@ export function Board() {
     selectRespawnDirection({ gameId: game._id, direction }).catch(reportRefusal);
 
   return (
-    <>
+    <div>
+      <div ref={spaceRef} className="board-space" aria-hidden="true" />
       {gameEnded ? (
         // The notice takes the strip's place and its box, so the board under it stays put:
         // a finished game can still be looked at, as the template had it. The card panel's
         // heading already says "Game over".
-        <div className={WINNER_BAR} style={{ width: `${boardWidth}px` }}>
-          <h3 className="m-0 text-2xl leading-tight">
+        <div className={STRIP_BOX} style={{ width: `${boardWidth}px` }}>
+          <h3 className={WINNER}>
             <UserName userId={game.winnerUserId} name={game.winner ?? ''} /> has won the game!
           </h3>
+          <FitButton fit={fit} onToggle={toggleFit} />
         </div>
       ) : (
         // `announce-bar` is contract: the browser journey reads its chips. The strip is as
         // wide as the board under it, and stays up, unlit, while the players program, so the
         // board does not drop when a register starts.
-        <div
-          className="announce-bar @container mx-auto mb-3 flex flex-col gap-1 rounded-control bg-navy-deep p-1.5"
-          style={{ width: `${boardWidth}px` }}
-        >
-          <ChipRow
-            chips={game.announce ? registerChips(game) : unlit(registerChips(game))}
-            label="Registers"
-            columns="grid-cols-5"
-            short={shortChipLabels}
-          />
-          <ChipRow
-            chips={game.announce ? playPhaseChips(game) : unlit(playPhaseChips(game))}
-            label="Play phases"
-            columns="grid-cols-4"
-            short={shortChipLabels}
-          />
+        <div className={STRIP} style={{ width: `${boardWidth}px` }}>
+          <div className="flex min-w-0 flex-1 gap-1.5 @min-[440px]:gap-2.5">
+            <ChipRow
+              chips={game.announce ? registerChips(game) : unlit(registerChips(game))}
+              label="Registers"
+              className="flex-none"
+              chipClassName={REGISTER_CHIP}
+            />
+            <ChipRow
+              chips={game.announce ? playPhaseChips(game) : unlit(playPhaseChips(game))}
+              label="Play phases"
+              className="min-w-0 flex-1"
+              chipClassName={PHASE_CHIP}
+            />
+          </div>
+          <FitButton fit={fit} onToggle={toggleFit} />
         </div>
       )}
       {/* `#board` is contract: the browser journey checks its position and `--tile-size`. */}
@@ -673,6 +696,6 @@ export function Board() {
           />
         )}
       </div>
-    </>
+    </div>
   );
 }

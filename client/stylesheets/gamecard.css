@@ -18,8 +18,11 @@
     user-select: none;
     transition: all 0.2s ease-in-out;
 
-    &:hover {
-      transform: scale(1.06);
+    /* Not on a touch screen, where a tapped card would stay lifted. */
+    @media (hover: hover) {
+      &:hover {
+        transform: scale(1.06);
+      }
     }
 
     &.step-forward {

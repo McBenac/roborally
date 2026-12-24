@@ -377,7 +377,10 @@ async function seatInProgramAsync(gameId: string, request: JoinRequestDoc) {
     // A claimed seat with no hand owes cards it cannot program, and the others would wait
     // on it. It goes, and the request, still approved, waits for the deal as the caller says.
     // The clock goes back to the one the claim replaced, unless a claim since has decided it
-    // again; a timeout scheduled for that clock still acts on it.
+    // again. A timeout scheduled for that clock still acts on it if it has not fired yet. One
+    // that fired during the claim and the deal found another clock and did nothing; the
+    // `Recover stalled programming timers` job in server/cron.ts then ends the clock, 30–90 s
+    // after it ran out.
     if (timerStart || clockStopped) await claimed.advanceAsync({ $set: clockBefore });
     await unseatAsync(gameId, playerId);
     throw err;

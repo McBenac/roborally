@@ -22,7 +22,7 @@ import { ChatLines } from './ChatLines.tsx';
 const INPUT =
   'h-12 w-full rounded-control border border-white/16 bg-raised px-3.5 text-base text-white placeholder:text-muted focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const SEND =
-  'h-12 shrink-0 cursor-pointer rounded-control border-0 bg-brand px-4 text-base font-semibold text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'h-12 shrink-0 cursor-pointer rounded-control border-0 bg-brand px-4 text-base font-semibold text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-brand';
 // The form's 48px, so nothing below moves when the chat closes. The rule inside needs `w-full`:
 // a flex column's auto side margins would shrink the empty rule to nothing but its star.
 const CLOSED = 'mt-4 flex h-12 flex-col justify-center';
@@ -84,8 +84,9 @@ export function ChatPanel() {
 
   const [draft, setDraft] = useState('');
   // A message on its way, until the server answers. The text stays in the box till then, so
-  // without this a second Enter would send the same line twice.
-  const sending = useRef(false);
+  // without this a second Enter would send the same line twice. The button shows it, and takes
+  // no press meanwhile; the box stays open for the next line.
+  const [sending, setSending] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   // The lines arrive in batches, so the room stays empty until they are all in.
   const loading = chatLoading();
@@ -109,20 +110,18 @@ export function ChatPanel() {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // Only spaces counts as empty; the server refuses it too.
-    if (!draft.trim() || sending.current) return;
+    if (!draft.trim() || sending) return;
 
     // The box stays editable while the message is on its way, so it is cleared only if it
     // still holds what was sent: anything else is the next message, typed in the meantime.
     const sent = draft;
-    sending.current = true;
+    setSending(true);
     addMessage({ gameId: roomId, message: sent })
       .then(
         () => setDraft((current) => (current === sent ? '' : current)),
         (error) => modalAlert(error.reason)
       )
-      .finally(() => {
-        sending.current = false;
-      });
+      .finally(() => setSending(false));
   }
 
   async function onExit() {
@@ -185,7 +184,12 @@ export function ChatPanel() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
           />
-          <input className={SEND} type="submit" value="Send" />
+          <input
+            className={SEND}
+            type="submit"
+            value={sending ? 'Sending…' : 'Send'}
+            disabled={sending}
+          />
         </form>
       )}
       {exitLabel && (

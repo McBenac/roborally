@@ -239,6 +239,28 @@ describe('ChatPanel', () => {
       expect(call).toHaveBeenLastCalledWith('addMessage', { gameId: 'global', message: 'wp' });
     });
 
+    // A second line sent before the answer would be dropped without a word, so the button says
+    // the first is on its way and takes no press meanwhile. The box stays open for typing.
+    it('shows the send under way on the button, and keeps the box open', async () => {
+      let confirm!: () => void;
+      vi.spyOn(Meteor, 'callAsync').mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        })
+      );
+
+      renderAt(<ChatPanel />);
+      const box = screen.getByPlaceholderText('Enter a message');
+      await userEvent.type(box, 'gg{Enter}');
+
+      expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+      await userEvent.type(box, ' wp');
+      expect(box).toHaveValue('gg wp');
+
+      await act(async () => confirm());
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    });
+
     it('lets the line be sent again once the server has refused it', async () => {
       let refuse!: (error: unknown) => void;
       const call = vi.spyOn(Meteor, 'callAsync').mockReturnValueOnce(

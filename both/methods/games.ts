@@ -20,6 +20,7 @@ import {
   joinRequestId,
 } from '../../collections/joinRequests.ts';
 import {
+  IN_GAME,
   newPlayerDoc,
   Players,
   writeCardsRowAsync,
@@ -411,7 +412,8 @@ const HAND_ON_TRIES = 3;
 export async function handOnAsync(game: Game, formerOwnerId: string, livingOnly = false) {
   let from = formerOwnerId;
   for (let tries = 0; tries < HAND_ON_TRIES; tries++) {
-    const players = (await Players.find({ gameId: game._id }).fetchAsync()).filter(
+    // A seat a cut-off join left (`joining`) is in no game and answers nothing.
+    const players = (await Players.find({ gameId: game._id, ...IN_GAME }).fetchAsync()).filter(
       (player) => player.userId !== from
     );
     const living = players.filter((player) => player.lives > 0);

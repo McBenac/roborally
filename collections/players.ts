@@ -319,10 +319,11 @@ const schema = {
   // that decide the game leave it out (`IN_GAME` below): the `players` publication, and so
   // the browsers and the board; `Game.playersAsync` and `Game.playerCntAsync`, and so the
   // deal and the winner check; `activePlayersAsync`, `livingPlayersAsync` and
-  // `playersOnBoardAsync`, and so the turn; and `owingCountAsync` and the force-submit in
-  // both/cardlogic.ts, and so who is waited for. Seat counts, removals and the segment
-  // snapshot still find it, as does every other plain `Players.find`. The join clears it, and
-  // so does the start that places the seat.
+  // `playersOnBoardAsync`, and so the turn; `owingCountAsync` and the force-submit in
+  // both/cardlogic.ts, and so who is waited for; and `handOnAsync` in both/methods/games.ts,
+  // and so who owns the game. Seat counts, removals and the segment snapshot still find it,
+  // as does every other plain `Players.find`. The join clears it, and so does the start that
+  // places the seat.
   joining: Optional(Boolean),
   //
   // 0..3, set when the game starts and on respawn.

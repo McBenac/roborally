@@ -2790,6 +2790,20 @@ describe('the owner hands a started game on', () => {
     return game;
   }
 
+  // A late join cut off right after its insert can leave a seat marked `joining` in a started
+  // game. It is in no game and cannot answer a request, so it never takes the game.
+  it('never to a seat a cut-off join left, even the only one with lives', async () => {
+    const game = await threePlayerGame({
+      bob: { joining: true, robotId: undefined, position: { x: -1, y: -1 } },
+      cat: { lives: 0 },
+    });
+
+    await call('leaveGame', { gameId: game._id });
+
+    expect(await Games.findOneAsync(game._id)).toMatchObject({ userId: 'cat', author: 'cat' });
+    expect(await messages(game._id)).toContain('cat is now the game owner');
+  });
+
   it('to the living player with the lowest robot, and only that one answers requests', async () => {
     const game = await threePlayerGame();
 

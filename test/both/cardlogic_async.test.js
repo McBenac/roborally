@@ -682,6 +682,42 @@ describe('markSubmittedAsync: a submit cut short or sent twice keeps every card'
     }
   );
 
+  // The same two submits, but the second reads the hand before the first one's card write,
+  // fills the empty registers with other cards, and writes after the first one's claim.
+  it('a second submit that read the hand first leaves the submitted program alone', async () => {
+    const player = await seat({ handCards: HAND, chosenCards: [-1, -1, -1, -1, -1] });
+    // The first fills from the front of the hand: 10 to 14. The second from the back.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const write = Cards.updateAsync.bind(Cards);
+    let secondAtWrite;
+    const secondRead = new Promise((resolve) => (secondAtWrite = resolve));
+    let releaseSecond;
+    const firstClaimed = new Promise((resolve) => (releaseSecond = resolve));
+    let second;
+    let calls = 0;
+    vi.spyOn(Cards, 'updateAsync').mockImplementation(async (...args) => {
+      calls++;
+      if (calls === 1) {
+        random.mockReturnValue(0.99);
+        second = CardLogic.markSubmittedAsync(await Players.findOneAsync(player._id));
+        await secondRead;
+      } else if (calls === 2) {
+        secondAtWrite();
+        await firstClaimed;
+      }
+      return await write(...args);
+    });
+
+    expect(await CardLogic.markSubmittedAsync(player)).toBe(true);
+    releaseSecond();
+    expect(await second).toBe(false);
+
+    expect(await Cards.findOneAsync({ playerId: player._id })).toMatchObject({
+      chosenCards: [10, 11, 12, 13, 14],
+      handCards: [15, 16, 17, 18],
+    });
+  });
+
   it('only one of two concurrent submits for the same player takes it', async () => {
     const player = await seat({ handCards: HAND, chosenCards: [10, 11, 12, 13, 14] });
 

@@ -7,6 +7,7 @@
 // Accounts is handed.
 import { beforeEach, describe, expect, it } from 'vitest';
 import '../helpers/server.js';
+import { adminCreatingUser } from '../../both/permissions.ts';
 import {
   accountsHooks,
   collectionRules,
@@ -108,10 +109,38 @@ describe('validateNewUser — registration allowlist', () => {
     expect(() => newUser(withEmail('attacker@example.com.evil.net'))).toThrow();
   });
 
-  it('takes the domain after the last @, so an address with two cannot smuggle one in', async () => {
-    const { newUser } = await configure({ ALLOWED_DOMAINS: ['example.com'] });
+  it('refuses anything but one plain address, so a second one cannot smuggle itself in', async () => {
+    const byDomain = await configure({ ALLOWED_DOMAINS: ['example.com'] });
+    for (const address of [
+      '"a@example.com"@evil.net',
+      'evil@evil.net, a@example.com',
+      'evil@evil.net,a@example.com',
+      'evil@evil.net;a@example.com',
+      'evil@evil.net a@example.com',
+      '<evil@evil.net> a@example.com',
+      'example.com',
+    ]) {
+      expect(() => byDomain.newUser(withEmail(address)), address).toThrow("isn't allowed");
+    }
+    expect(byDomain.newUser(withEmail("o'neil+robots@example.com"))).toBe(true);
 
-    expect(() => newUser(withEmail('"a@example.com"@evil.net'))).toThrow();
+    const open = await configure();
+    expect(() => open.newUser(withEmail('evil@evil.net, a@example.com'))).toThrow("isn't allowed");
+  });
+
+  it('reads a setting written without brackets as one entry, not as text to search', async () => {
+    const byDomain = await configure({ ALLOWED_DOMAINS: 'example.org' });
+    expect(byDomain.newUser(withEmail('ann@example.org'))).toBe(true);
+    expect(() => byDomain.newUser(withEmail('evil@ple.org'))).toThrow("isn't allowed");
+
+    const byEmail = await configure({ ALLOWED_EMAILS: 'alice@example.org' });
+    expect(byEmail.newUser(withEmail('alice@example.org'))).toBe(true);
+    expect(() => byEmail.newUser(withEmail('ce@example.org'))).toThrow("isn't allowed");
+  });
+
+  it('keeps everybody out on a setting it cannot read', async () => {
+    const { newUser } = await configure({ ALLOWED_DOMAINS: { example: true } });
+    expect(() => newUser(withEmail('ann@example.org'))).toThrow("isn't allowed");
   });
 
   it('lowercases the address before comparing, so the settings must be lowercase', async () => {
@@ -124,13 +153,27 @@ describe('validateNewUser — registration allowlist', () => {
     expect(quiet.newUser(withEmail('BEN@EXAMPLE.COM'))).toBe(true);
   });
 
-  it('allows a user carrying no email address at all', async () => {
+  it('refuses a sign-up carrying no email address, with or without an allowlist', async () => {
+    // createUser accepts a username alone. Without an address the account would get around
+    // the allowlist and, with VERIFY_EMAILS on, the verification gate too.
+    const open = await configure();
+    expect(() => open.newUser({})).toThrow('An email address is required');
+    expect(() => open.newUser({ emails: [] })).toThrow('An email address is required');
+
+    const verifying = await configure({ VERIFY_EMAILS: true });
+    expect(() => verifying.newUser({})).toThrow('An email address is required');
+
+    const byEmail = await configure({ ALLOWED_EMAILS: ['ben@example.com'] });
+    expect(() => byEmail.newUser({})).toThrow('An email address is required');
+
+    const byDomain = await configure({ ALLOWED_DOMAINS: ['example.com'] });
+    expect(() => byDomain.newUser({ emails: [] })).toThrow('An email address is required');
+  });
+
+  it('lets an admin create an account without an address, list or no list', async () => {
     const { newUser } = await configure({ ALLOWED_EMAILS: ['ben@example.com'] });
 
-    // Password accounts always have one; OAuth services need not, and the check bails
-    // out rather than rejecting them.
-    expect(newUser({})).toBe(true);
-    expect(newUser({ emails: [] })).toBe(true);
+    expect(adminCreatingUser.withValue(true, () => newUser({}))).toBe(true);
   });
 });
 
@@ -174,10 +217,14 @@ describe('validateLoginAttempt — verification gate', () => {
     ).toBe(true);
   });
 
-  it('allows a user with no emails array through the gate', async () => {
+  it('blocks a user with no email address when verification is on', async () => {
     const { login } = await configure({ VERIFY_EMAILS: true });
 
-    expect(login(attempt({}))).toBe(true);
+    expect(() => login(attempt({}))).toThrow('You must verify your email address');
+    expect(() => login(attempt({ emails: [] }))).toThrow('You must verify your email address');
+
+    const { login: ungated } = await configure({ VERIFY_EMAILS: false });
+    expect(ungated(attempt({}))).toBe(true);
   });
 });
 

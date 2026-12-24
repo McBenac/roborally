@@ -32,16 +32,28 @@ export async function checkNameAsync(name: string, exceptUserId?: string) {
   return trimmed;
 }
 
+// A setting written without its brackets is a one-item list: on a bare string `.includes`
+// matches any part of it. Anything odd stays in the list, where it matches nobody, because an
+// empty list lets everybody in.
+function settingList(setting: unknown): unknown[] {
+  if (!setting) return [];
+  return Array.isArray(setting) ? setting : [setting];
+}
+
+// The mailer splits `evil@evil.com, a@allowed.com` in two and sends the verification link to
+// both, so anything that is not one plain address is refused.
+const ONE_ADDRESS = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+$/;
+
 // The sign-up allowlist (`ALLOWED_EMAILS` / `ALLOWED_DOMAINS`), also asked of a user's own
 // email change so the gate cannot be walked around afterwards. Both lists empty lets anyone
 // in. The address is lowercased and the settings compared as written, so an uppercase entry
-// in settings never matches; the domain is what follows the last @, so an address holding
-// two cannot smuggle an allowed one in. Private settings: on the client this says yes.
+// in settings never matches. Private settings: on the client this says yes to any one address.
 export function isAllowedEmail(address: string) {
-  const allowedEmails: unknown[] = Meteor.settings?.ALLOWED_EMAILS || [];
-  const allowedDomains: unknown[] = Meteor.settings?.ALLOWED_DOMAINS || [];
+  if (!ONE_ADDRESS.test(address)) return false;
+  const allowedEmails = settingList(Meteor.settings?.ALLOWED_EMAILS);
+  const allowedDomains = settingList(Meteor.settings?.ALLOWED_DOMAINS);
   if (allowedEmails.length === 0 && allowedDomains.length === 0) return true;
-  const domain = address.slice(address.lastIndexOf('@') + 1);
+  const domain = address.slice(address.indexOf('@') + 1);
   return (
     allowedEmails.includes(address.toLowerCase()) || allowedDomains.includes(domain.toLowerCase())
   );
@@ -51,9 +63,9 @@ export function isAllowedEmail(address: string) {
 // so a hand-written setting that leaves out the brackets still names its admin. Private
 // settings never reach the browser, so on the client this is always empty.
 export function adminEmails(): string[] {
-  const setting: unknown = Meteor.settings?.ADMIN_EMAILS;
-  const list = typeof setting === 'string' ? [setting] : Array.isArray(setting) ? setting : [];
-  return list.filter((a): a is string => typeof a === 'string').map((a) => a.toLowerCase());
+  return settingList(Meteor.settings?.ADMIN_EMAILS)
+    .filter((a): a is string => typeof a === 'string')
+    .map((a) => a.toLowerCase());
 }
 
 // Admin rights belong to an address, not to an account: any address on the user that is in

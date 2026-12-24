@@ -159,6 +159,8 @@
   }
   /* The other robots and the chat, scrolling under the reader's own robot. */
   .right-scroll {
+    /* Holds the absolute `sr-only` texts inside; loose, they make the whole column scroll. */
+    position: relative;
     display: flex;
     flex: 0 1 auto;
     flex-direction: column;

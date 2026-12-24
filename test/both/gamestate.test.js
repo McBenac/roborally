@@ -849,6 +849,52 @@ describe('nextPlayPhaseAsync: LASERS', () => {
 
     expect(shotsAtCheckpoints).toEqual([[{ direction: GameLogic.RIGHT, distance: 3 }]]);
   });
+
+  // The death checks wait a second per destroyed robot and then take it off the board. The
+  // phase turns before the damage, so the board draws the volley with the victim still on
+  // its square, and a robot destroyed in it is still one whose beam is drawn.
+  it('turns the phase to CHECKPOINTS before the damage and the removal of a destroyed robot', async () => {
+    stubBoard();
+    const game = await insertGame({
+      playPhase: GameState.PLAY_PHASE.LASERS,
+      playPhaseCount: 2,
+    });
+    await insertPlayer(game._id, {
+      name: 'shooter',
+      position: { x: 1, y: 2 },
+      direction: GameLogic.RIGHT,
+    });
+    const victim = await insertPlayer(game._id, {
+      name: 'victim',
+      position: { x: 4, y: 2 },
+      direction: GameLogic.LEFT,
+      damage: 9,
+    });
+    // The removal puts the hand back in the deck.
+    await insertCards(victim._id, game._id);
+    await insertDeck(game._id);
+    const victimAtCheckpoints = [];
+    const update = Games.updateAsync.bind(Games);
+    vi.spyOn(Games, 'updateAsync').mockImplementation(async (selector, modifier, ...rest) => {
+      const written = await update(selector, modifier, ...rest);
+      if (written && modifier.$set?.playPhase === GameState.PLAY_PHASE.CHECKPOINTS) {
+        const { position, damage, needsRespawn } = await Players.findOneAsync(victim._id);
+        victimAtCheckpoints.push({ position, damage, needsRespawn });
+      }
+      return written;
+    });
+    guardRecursion('nextPlayPhaseAsync');
+
+    const p = GameState.nextPlayPhaseAsync(game._id);
+    await vi.runAllTimersAsync();
+    await p;
+
+    expect(victimAtCheckpoints).toEqual([
+      { position: { x: 4, y: 2 }, damage: 9, needsRespawn: false },
+    ]);
+    // The volley did destroy it.
+    expect((await Players.findOneAsync(victim._id)).needsRespawn).toBe(true);
+  });
 });
 
 describe('claims: one driver per game', () => {
@@ -1109,9 +1155,9 @@ describe('resumeAsync', () => {
     game = await seedFacingRobots();
     const realLasers = GameLogic.executeLasers;
     let laserPhases = 0;
-    const lasers = vi.spyOn(GameLogic, 'executeLasers').mockImplementation(async (players) => {
+    const lasers = vi.spyOn(GameLogic, 'executeLasers').mockImplementation(async (...args) => {
       if (++laserPhases === 3) throw new Error('simulated crash: register 3 lasers');
-      return realLasers(players);
+      return realLasers(...args);
     });
     const crashed = GameState.nextGamePhaseAsync(game._id).catch((err) => err);
     await vi.runAllTimersAsync();

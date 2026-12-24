@@ -706,9 +706,16 @@ async function playLasers(game: Game) {
   // The claim leaves the phase alone. The board draws the shots in CHECKPOINTS, from where
   // each robot stands, so the phase turns only once every robot has written this register's
   // shots: before that a robot that turned still holds the last ones, pointing the old way.
+  // It turns before the damage, though: the death checks wait a second per destroyed robot
+  // and take it off the board, and the volley is drawn with its victims still standing.
   if (!(await game.advanceAsync())) return;
-  await GameLogic.executeLasers(players);
-  await game.nextPlayPhaseAsync(GameState.PLAY_PHASE.CHECKPOINTS);
+  let turned: boolean | null = null;
+  const turn = async () =>
+    (turned = await game.setPlayPhaseAsync(GameState.PLAY_PHASE.CHECKPOINTS));
+  await GameLogic.executeLasers(players, turn);
+  // No robot on the board: nothing fired, and the phase turns here.
+  if (turned === null) await turn();
+  if (turned) await game.nextPlayPhaseAsync();
 }
 
 async function playCheckpoints(game: Game) {

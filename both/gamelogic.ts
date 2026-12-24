@@ -181,7 +181,15 @@ interface Hits {
 // first, then each robot takes its sum in one go (through an ablative coat, point by point),
 // and the death checks come last; robots destroyed together queue for re-entry in the order
 // their hits were counted (board lasers first, then the shooters in player order).
-async function executeLasers(players: Player[]) {
+//
+// `shotsWritten` runs once every robot's shots are written and before any damage: the laser
+// phase turns the play phase there, so the board draws the volley while every robot it hit
+// still stands where it was hit. It answers whether the volley goes on; false stops it before
+// the damage. With no robot on the board nothing fires, and it is not called.
+async function executeLasers(
+  players: Player[],
+  shotsWritten: () => Promise<boolean> = async () => true
+) {
   if (players.length === 0) return;
   const board = await players[0].boardAsync();
   const game = await players[0].gameAsync();
@@ -237,6 +245,7 @@ async function executeLasers(players: Player[]) {
     }
   }
 
+  if (!(await shotsWritten())) return;
   for (const { player, points, boardLaser, shooters } of hits.values()) {
     await player.addDamageAsync(points);
     const sources = [

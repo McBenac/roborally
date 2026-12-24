@@ -365,7 +365,7 @@ async function seatInProgramAsync(gameId: string, request: JoinRequestDoc) {
     await unseatAsync(gameId, playerId);
     return null;
   }
-  const { claimed, timerStart, clockStopped } = claim;
+  const { claimed, timerStart, clockStopped, clockBefore } = claim;
   if (timerStart) scheduleAutoSubmit(gameId, timerStart, clockSeconds(claimed) * 1000);
   // After the claim, so a seat that has to go again took no cards off the deck. `!`: inserted
   // above, and only a leave, the owner or the abandoned-game job removes a seat while the
@@ -376,8 +376,16 @@ async function seatInProgramAsync(gameId: string, request: JoinRequestDoc) {
   } catch (err) {
     // A claimed seat with no hand owes cards it cannot program, and the others would wait
     // on it. It goes, and the request, still approved, waits for the deal as the caller says.
+    // The clock goes back to the one the claim replaced, unless a claim since has decided it
+    // again; a timeout scheduled for that clock still acts on it.
+    if (timerStart || clockStopped) await claimed.advanceAsync({ $set: clockBefore });
     await unseatAsync(gameId, playerId);
     throw err;
+  }
+  // Two players at the same time, at least once, as the claim that opens PROGRAM marks it.
+  // Only once the hand is dealt: a seat that goes again never played.
+  if (claimed.ranked === false && (await claimed.playerCntAsync()) >= 2) {
+    await Games.updateAsync({ _id: gameId, ranked: false }, { $set: { ranked: true } });
   }
   await dropRequestAsync(request);
   // A submit that read the game before the claim could not arm the last-player clock after
@@ -412,8 +420,9 @@ const SEAT_CLAIM_TRIES = 5;
 // The claim that makes a seat taken in PROGRAM count, with the clock it calls for. Someone
 // besides the new robot has to still owe cards: the count only falls while the players
 // program, so then no drive has decided to start the turn, and every later one counts the
-// new robot. The game that won the claim, the start of a timed round's new clock, and
-// whether an untimed clock was running; null when the seat has to go again.
+// new robot. The game that won the claim, the start of a timed round's new clock, whether an
+// untimed clock was running, and the clock the claim replaced; null when the seat has to go
+// again.
 async function claimProgramSeatAsync(gameId: string, playerId: string) {
   for (let attempt = 0; attempt < SEAT_CLAIM_TRIES; attempt++) {
     const game = await Games.findOneAsync(gameId);
@@ -424,15 +433,14 @@ async function claimProgramSeatAsync(gameId: string, playerId: string) {
     const { robotId } = (await Players.findOneAsync(playerId))!;
     if ((await Players.find({ gameId, robotId }).countAsync()) > 1) return null;
     const timerStart = game.timedRounds ? new Date() : null;
-    // "Two players at the same time, at least once", as the claim that opens PROGRAM marks it.
-    const ranked = game.ranked === false && (await game.playerCntAsync()) >= 2;
     const clock = timerStart
       ? { timer: 1, timerStartedAt: timerStart }
       : { timer: -1, timerStartedAt: null };
     // Read before the claim, which writes its `$set` onto the game.
     const clockStopped = !timerStart && game.timer === 1;
-    if (await game.advanceAsync({ $set: { ...clock, ...(ranked ? { ranked: true } : {}) } })) {
-      return { claimed: game, timerStart, clockStopped };
+    const clockBefore = { timer: game.timer, timerStartedAt: game.timerStartedAt };
+    if (await game.advanceAsync({ $set: clock })) {
+      return { claimed: game, timerStart, clockStopped, clockBefore };
     }
   }
   return null;

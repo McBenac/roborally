@@ -5,7 +5,13 @@
 // one move inside another.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../helpers/server.js';
-import { crashAtWrite, loginAs, resetFakeCollections, writeCount } from '../setup.js';
+import {
+  crashAtWrite,
+  loginAs,
+  resetFakeCollections,
+  runPublication,
+  writeCount,
+} from '../setup.js';
 import { joinGameAsync } from '../../both/methods/games.ts';
 import { Cards } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
@@ -40,6 +46,7 @@ async function expectEveryRobotPlaced(gameId, count) {
   for (const player of players) {
     expect(player.start).toBeDefined();
     expect(player.robotId).toBeDefined();
+    expect(player.joining).toBeUndefined();
   }
 }
 
@@ -222,6 +229,52 @@ describe('a join under way as the start reads the seats', () => {
     expect(game.lastStepAt).toBeNull();
     expect(await Players.find({ gameId }).countAsync()).toBe(1);
     expect(await Cards.find({ gameId }).countAsync()).toBe(1);
+  });
+});
+
+describe('the seat of a join that is still checking the game', () => {
+  it('is published once its check found the lobby as it was', async () => {
+    const { gameId } = await lobby();
+
+    const published = (await runPublication('players', {}, gameId)).fetch();
+
+    expect(published).toHaveLength(2);
+    for (const player of published) expect(player.joining).toBeUndefined();
+  });
+
+  it('is out of the published seats and the deal when the start read the seats first', async () => {
+    const { owner, gameId } = await lobby();
+    const late = await loginAs();
+    const insert = Players.insertAsync.bind(Players);
+    let published;
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      await loginAs(owner._id);
+      const start = call('startGame', { gameId });
+      // Past the start's claim and its read of the seats, before the game is marked started.
+      await pause(50);
+      const id = await insert(doc);
+      // The join stops right after its insert while the game starts, the deal runs and the
+      // board is on screen.
+      await start;
+      published = (await runPublication('players', {}, gameId)).fetch();
+      return id;
+    });
+
+    await expect(joinGameAsync(gameId, late)).rejects.toMatchObject({
+      error: 403,
+      reason: 'Game already started.',
+    });
+
+    const game = await Games.findOneAsync(gameId);
+    expect(game.started).toBe(true);
+    await expectEveryRobotPlaced(gameId, 2);
+    // The deal handed out only the two hands that are still there.
+    const hands = (await Cards.find({ gameId }).fetchAsync()).map((c) => c.handCards);
+    expect(hands).toHaveLength(2);
+    const deck = (await Decks.findOneAsync({ gameId })).cards;
+    expect([...deck, ...hands.flat()]).toHaveLength(game.deckSize);
+    expect(published).toHaveLength(2);
+    for (const player of published) expect(player.start).toBeDefined();
   });
 });
 

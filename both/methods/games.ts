@@ -100,11 +100,16 @@ function startUnderWay(game: Game) {
 // would be dealt in without a start point — a game removed meanwhile is gone, and two joins
 // can each have counted the last seat free. Either way the join takes its rows back. Two joins
 // that land together on the last seat can both go; neither is ever seated past the limit.
+// Until the check, the seat is written `joining`, which keeps it out of the game and out of
+// the browsers: a game the start got going in the meantime must not deal it in or draw it.
 async function takeSeatAsync(game: Game, userId: string, author: string) {
   const { _id: gameId } = game;
   let playerId;
   try {
-    playerId = await Players.insertAsync(newPlayerDoc(gameId, userId, author, game.boardName));
+    playerId = await Players.insertAsync({
+      ...newPlayerDoc(gameId, userId, author, game.boardName),
+      joining: true,
+    });
   } catch (error) {
     // The unique index of server/indexes.ts: a join for the same account, beside this one,
     // has the seat already, and writes its chat line.
@@ -122,11 +127,16 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
   } else if ((await Players.find({ gameId }).countAsync()) > now.max_player) {
     refusal = new Meteor.Error(403, 'Game is full.');
   }
-  if (!refusal) return;
+  if (!refusal) {
+    // The start reads `joining` seats too, so a start that claims the game from here on finds
+    // this one and places it.
+    await Players.updateAsync(playerId, { $unset: { joining: 1 } });
+    return;
+  }
   // A start that claimed the game after the checks above may still have read this seat: it
-  // gives the robot a start point, and then the seat is in the game. The removal waits on
-  // that, so the two cannot cross; a start that finds the seat gone reads the seats again
-  // (`placeRobotsAsync`).
+  // gives the robot a start point, and then the seat is in the game (the start clears
+  // `joining` as it places it). The removal waits on that, so the two cannot cross; a start
+  // that finds the seat gone reads the seats again (`placeRobotsAsync`).
   const removed = await Players.removeAsync(
     now ? { _id: playerId, start: { $exists: false } } : playerId
   );
@@ -669,6 +679,8 @@ async function placeSeatsAsync(game: Game) {
     player.direction = start.direction;
     player.robotId = i;
     player.start = start;
+    // A join still checking the game wrote this seat; placed, it is in the game.
+    delete player.joining;
     if (!(await player.saveAsync())) return false;
   }
   return true;

@@ -313,6 +313,12 @@ const schema = {
   ablativeCoat: AnyOf(Number, Null),
   // --- everything below arrives later ---
   //
+  // A lobby seat whose join has not yet checked the game again since writing it
+  // (`takeSeatAsync` in both/methods/games.ts). Such a seat is in no game yet: the `players`
+  // publication and the game's own reads of its players leave it out. The join clears it,
+  // and so does the start that places the seat.
+  joining: Optional(Boolean),
+  //
   // 0..3, set when the game starts and on respawn.
   direction: Optional(Number),
   // A stringified array index — see the `for...in` note in both/methods/games.ts.
@@ -385,6 +391,9 @@ export async function writeCardsRowAsync(gameId: string, playerId: string, userI
     { $setOnInsert: { gameId, userId, chosenCards, handCards } }
   );
 }
+
+// The seats that are in their game: every one but a join's still unchecked seat (`joining`).
+export const IN_GAME = { joining: { $exists: false } } as const;
 
 // `Mongo.Collection` rather than the `Meteor.Collection` alias — see the note in
 // collections/chat.ts for why the alias silently ignores the schema.

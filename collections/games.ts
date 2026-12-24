@@ -11,7 +11,7 @@ import { Cards, type CardDoc } from './cards.ts';
 import { Chat } from './chat.ts';
 import { Decks, newDeck, type DeckDoc } from './deck.ts';
 import { JoinRequests } from './joinRequests.ts';
-import { Players, type Player, type PlayerDoc } from './players.ts';
+import { IN_GAME, Players, type Player, type PlayerDoc } from './players.ts';
 
 // [0, 1, ... count - 1] — the card ids of a full deck.
 function indices(count: number) {
@@ -87,13 +87,13 @@ export class Game {
     return BoardBox.getBoard(this.boardName);
   }
   async playersAsync() {
-    return await Players.find({ gameId: this._id }).fetchAsync();
+    return await Players.find({ gameId: this._id, ...IN_GAME }).fetchAsync();
   }
   playerCnt() {
     return Players.find({ gameId: this._id }).count();
   }
   async playerCntAsync() {
-    return await Players.find({ gameId: this._id }).countAsync();
+    return await Players.find({ gameId: this._id, ...IN_GAME }).countAsync();
   }
   async isPlayerOnTileAsync(x: number, y: number) {
     let found: Player | null = null;

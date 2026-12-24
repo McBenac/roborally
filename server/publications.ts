@@ -5,7 +5,7 @@ import { Chat } from '../collections/chat.ts';
 import { Games } from '../collections/games.ts';
 import { Highscores } from '../collections/highscores.ts';
 import { JOIN_REQUEST_STATUS, JoinRequests } from '../collections/joinRequests.ts';
-import { Players } from '../collections/players.ts';
+import { IN_GAME, Players } from '../collections/players.ts';
 import { nudgeGameAsync } from './resume.ts';
 
 // Whole game documents go out to every client here, so the per-turn snapshot — a copy of
@@ -168,7 +168,9 @@ Meteor.publish('players', function (gameId: string) {
   nudgeGameAsync(gameId, this.userId).catch((err) =>
     console.error(`nudge failed for game ${gameId}`, err)
   );
-  return Players.find({ gameId });
+  // A join's unchecked seat is not sent: it can be one the join gives back once it sees the
+  // start, and a board on screen would draw a robot with no start point.
+  return Players.find({ gameId, ...IN_GAME });
 });
 
 Meteor.publish('cards', function (gameId: string) {

@@ -117,6 +117,9 @@ const EXPECTED = {
     optional: [],
   },
 };
+// A join's mark on its seat until the join has checked the game again, gone again before the
+// game starts (`takeSeatAsync` in both/methods/games.ts).
+EXPECTED.Players.optional.push('joining');
 
 // Only `Optional(...)` makes a key absent-able; `AnyOf(X, Null)` keeps the key required
 // and merely lets its value be null. The stub tags the first with __optional, which is

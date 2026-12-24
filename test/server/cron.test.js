@@ -1056,6 +1056,30 @@ describe(UNSTARTED, () => {
     expect(await Players.find({ gameId: game._id }).countAsync()).toBe(0);
   });
 
+  // A start that reads the game after the claim, while the job removes it: the real start
+  // method, run whole in the pause right after the claim. Its claim holds the new `step`, so
+  // only what the job's claim wrote can keep it from starting a game that is about to go.
+  it('keeps a start that read the game after the claim from starting it', async () => {
+    const owner = await loginAs({ _id: 'owner', status: { online: false } });
+    const gameId = await Meteor.callAsync('createGame', { name: 'leaving' });
+    const removeChat = Chat.removeAsync.bind(Chat);
+    let started;
+    vi.spyOn(Chat, 'removeAsync').mockImplementationOnce(async (selector) => {
+      await loginAs(owner._id);
+      await Meteor.callAsync('startGame', { gameId }).catch(() => {});
+      started = (await Games.findOneAsync(gameId)).started;
+      return removeChat(selector);
+    });
+
+    await runWithRecheck(UNSTARTED);
+
+    expect(started).toBe(false);
+    expect(await Games.findOneAsync(gameId)).toBeUndefined();
+    expect(await Players.find({ gameId }).countAsync()).toBe(0);
+    expect(await Cards.find({ gameId }).countAsync()).toBe(0);
+    expect(await Decks.find({ gameId }).countAsync()).toBe(0);
+  });
+
   // An account with no `status` at all has never been through mizzao:user-status. Nothing
   // is known about it, so its game stays, and the games after it are still looked at.
   it('keeps the game of an owner with no presence record, and goes on to the next', async () => {

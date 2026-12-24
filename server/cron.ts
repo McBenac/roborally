@@ -54,11 +54,12 @@ SyncedCron.add({
         if (!isOffline(ownerRecheck)) continue;
         // The list was read before every wait above, so this game may have started since:
         // claim it while it is still the unstarted game that was read, the way
-        // `advanceAsync` claims a step. The `step` bump also makes a start already under way
-        // lose its own claim.
+        // `advanceAsync` claims a step. The `step` bump makes a start that read the game
+        // before the claim lose its own claim, and the ended phase keeps one that reads it
+        // after: the start's claim is made only from the waiting phase (`nextGamePhaseAsync`).
         const claimed = await Games.updateAsync(
           { _id: game._id, started: false, step: game.step },
-          { $inc: { step: 1 } }
+          { $set: { gamePhase: GameState.PHASE.ENDED }, $inc: { step: 1 } }
         );
         if (claimed === 0) continue;
         console.log(`Removing unstarted game: ${game._id}`);

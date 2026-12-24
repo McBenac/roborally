@@ -1080,6 +1080,44 @@ describe(UNSTARTED, () => {
     expect(await Decks.find({ gameId }).countAsync()).toBe(0);
   });
 
+  // A message that read the game while its chat was open, and is written once the job has
+  // cleared the chat but before the game itself is gone.
+  it('leaves no message that lands between clearing the chat and removing the game', async () => {
+    const owner = await user('owner', { online: false });
+    const game = await insertGame({
+      userId: owner,
+      started: false,
+      gamePhase: GameState.PHASE.IDLE,
+    });
+    await loginAs('talker');
+    let cleared;
+    const chatCleared = new Promise((resolve) => (cleared = resolve));
+    let release;
+    const removalHeld = new Promise((resolve) => (release = resolve));
+    const removeChat = Chat.removeAsync.bind(Chat);
+    vi.spyOn(Chat, 'removeAsync').mockImplementationOnce(async (selector) => {
+      const removed = await removeChat(selector);
+      cleared();
+      await removalHeld;
+      return removed;
+    });
+    const insertChat = Chat.insertAsync.bind(Chat);
+    let job;
+    vi.spyOn(Chat, 'insertAsync').mockImplementationOnce(async (doc) => {
+      job = runWithRecheck(UNSTARTED);
+      await chatCleared;
+      return insertChat(doc);
+    });
+
+    const sent = Meteor.callAsync('addMessage', { gameId: game._id, message: 'still here?' });
+    await expect(sent).rejects.toMatchObject({ error: 403 });
+    release();
+    await job;
+
+    expect(await Games.findOneAsync(game._id)).toBeUndefined();
+    expect(await Chat.find({ gameId: game._id }).countAsync()).toBe(0);
+  });
+
   // An account with no `status` at all has never been through mizzao:user-status. Nothing
   // is known about it, so its game stays, and the games after it are still looked at.
   it('keeps the game of an owner with no presence record, and goes on to the next', async () => {

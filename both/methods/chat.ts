@@ -19,6 +19,20 @@ export function chatClosesAt(game: Pick<GameDoc, 'gamePhase' | 'stopped'>) {
   return (game.stopped ?? 0) + CHAT_GRACE_MS;
 }
 
+// Why a message cannot go into this game's chat now, or null when it can. A game removed while
+// the message was on its way, or an id made up: the row would belong to nothing, and nothing
+// would ever remove it.
+function chatRefusal(game: Pick<GameDoc, 'gamePhase' | 'stopped'> | undefined) {
+  if (!game) return new Meteor.Error(404, 'Game id not found!');
+  const closesAt = chatClosesAt(game);
+  if (closesAt !== undefined && Date.now() >= closesAt) {
+    return new Meteor.Error(403, 'The chat for this game is closed.');
+  }
+  return null;
+}
+
+const CHAT_FIELDS = { fields: { gamePhase: 1, stopped: 1 } };
+
 export const addMessage = createMethod({
   name: 'addMessage',
   // Sized against what a player can legitimately do: this one is typing. Meteor
@@ -39,22 +53,27 @@ export const addMessage = createMethod({
     if (problem) throw new Meteor.Error(400, problem);
 
     if (gameId !== 'global') {
-      const game = await Games.findOneAsync(gameId, { fields: { gamePhase: 1, stopped: 1 } });
-      // A game removed while the message was on its way, or an id made up: the row would
-      // belong to nothing, and nothing would ever remove it.
-      if (!game) throw new Meteor.Error(404, 'Game id not found!');
-      const closesAt = chatClosesAt(game);
-      if (closesAt !== undefined && Date.now() >= closesAt) {
-        throw new Meteor.Error(403, 'The chat for this game is closed.');
-      }
+      const refusal = chatRefusal(await Games.findOneAsync(gameId, CHAT_FIELDS));
+      if (refusal) throw refusal;
     }
 
-    await Chat.insertAsync({
+    const id = await Chat.insertAsync({
       message: message.trim(),
       gameId,
       userId: user._id,
       author: getUsername(user),
       submitted: new Date().getTime(),
     });
+
+    // Once more after the write: a removal of the game clears its chat before the game goes,
+    // so a message written in between would outlive both. The cleanup job ends the game, which
+    // closes its chat, before it clears anything.
+    if (gameId !== 'global') {
+      const refusal = chatRefusal(await Games.findOneAsync(gameId, CHAT_FIELDS));
+      if (refusal) {
+        await Chat.removeAsync(id);
+        throw refusal;
+      }
+    }
   },
 });

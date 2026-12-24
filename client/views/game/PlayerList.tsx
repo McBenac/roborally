@@ -55,7 +55,7 @@ export function PlayerList() {
 
   return (
     <>
-      <h3 className="mt-0 text-2xl">Players</h3>
+      <h3 className="mt-0 text-lg">Players</h3>
       <hr className="star-well mt-3 mb-7" />
       {players.length > 0 ? (
         <ol className="list-none space-y-2 p-0">
@@ -88,7 +88,7 @@ export function PlayerList() {
                     gameShape={game?.robotShape}
                   />
                 )}
-                <UserName userId={player.userId} name={player.name} />
+                <UserName className="min-w-0 truncate" userId={player.userId} name={player.name} />
                 {game && dismiss !== 'hidden' && (
                   <DismissButton
                     className="ml-auto"

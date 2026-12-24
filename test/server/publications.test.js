@@ -51,6 +51,16 @@ describe('publication registration', () => {
 });
 
 describe('games', () => {
+  beforeEach(() => loginAs('viewer'));
+
+  it('sends a logged-out subscriber nothing, and marks it ready', async () => {
+    logout();
+    const ready = vi.fn();
+
+    expect(await runPublication('games', { ready })).toBeUndefined();
+    expect(ready).toHaveBeenCalled();
+  });
+
   it('publishes only the ten most recently submitted games, newest first', async () => {
     for (let i = 0; i < 12; i++) {
       await Games.insertAsync({ name: `game ${i}`, submitted: 1000 + i });
@@ -98,6 +108,16 @@ describe('games', () => {
 
 // The feed for a page whose game is older than the ten above.
 describe('game', () => {
+  beforeEach(() => loginAs('viewer'));
+
+  it('sends a logged-out subscriber nothing, and marks it ready', async () => {
+    logout();
+    const ready = vi.fn();
+
+    expect(await runPublication('game', { ready }, 'g1')).toBeUndefined();
+    expect(ready).toHaveBeenCalled();
+  });
+
   it('publishes the one game asked for, however old, and no other', async () => {
     const ids = [];
     for (let i = 0; i < 12; i++) {
@@ -135,6 +155,16 @@ describe('game', () => {
 });
 
 describe('chat', () => {
+  beforeEach(() => loginAs('viewer'));
+
+  it('sends a logged-out subscriber nothing, and marks it ready', async () => {
+    logout();
+    const ready = vi.fn();
+
+    expect(await runPublication('chat', { ready }, 'g1')).toBeUndefined();
+    expect(ready).toHaveBeenCalled();
+  });
+
   it('publishes only the last hundred messages of the requested game', async () => {
     for (let i = 0; i < 150; i++) {
       await Chat.insertAsync({ gameId: 'g1', message: `m${i}`, submitted: i });
@@ -548,6 +578,16 @@ describe('adminGames', () => {
 });
 
 describe('players', () => {
+  beforeEach(() => loginAs('viewer'));
+
+  it('sends a logged-out subscriber nothing, and marks it ready', async () => {
+    logout();
+    const ready = vi.fn();
+
+    expect(await runPublication('players', { ready }, 'g1')).toBeUndefined();
+    expect(ready).toHaveBeenCalled();
+  });
+
   it('publishes every player of the requested game and no others', async () => {
     await Players.insertAsync({ gameId: 'g1', name: 'a' });
     await Players.insertAsync({ gameId: 'g1', name: 'b' });

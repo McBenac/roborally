@@ -1,13 +1,12 @@
 import './config.ts';
 import { createMethod } from 'meteor/jam:method';
-import { CardLogic, takenFromHand } from '../cardlogic.ts';
+import { CardLogic } from '../cardlogic.ts';
 import { GameLogic } from '../gamelogic.ts';
 import { GameState } from '../gamestate.ts';
 import type { Doc } from '../schemas/infer.ts';
 import { checkArgsWith, schemas } from '../schemas/methods.ts';
-import { Cards } from '../../collections/cards.ts';
 import { Games } from '../../collections/games.ts';
-import { Players, type Player } from '../../collections/players.ts';
+import { Players } from '../../collections/players.ts';
 
 // The card surface: the three register-selection methods, the submit, and the power-down
 // toggle.
@@ -20,41 +19,22 @@ import { Players, type Player } from '../../collections/players.ts';
 // else here takes the app-wide `serverOnly: true` from ./config.ts and runs on the server
 // only, `playCards` and `togglePowerDown` included.
 //
-// A simulated body may therefore touch nothing the browser does not have. `Players`, the
-// `Cards` doc that `chooseCardAsync` writes through, and the game itself (`games`, or
-// `game` for an older one) all arrive on subscriptions every client on /board/:id holds; a
-// server-only import, or a collection the client cannot see, would throw inside the stub —
-// and with `throwStubExceptions` on by default that rejects the call before the server
-// hears about it.
+// A simulated body may therefore touch nothing the browser does not have. `Games`,
+// `Players`, and the `Cards` doc that `chooseCardAsync` writes through, all arrive on
+// subscriptions every client on /board/:id holds; a server-only import, or a
+// collection the client cannot see, would throw inside the stub — and with
+// `throwStubExceptions` on by default that rejects the call before the server hears about
+// it.
 
-// The caller's robot and cards, if its program may still change: the players are
-// programming and this one has not submitted. The turn plays the registers as they stand,
-// so a stale tab or a hand-made call after the submit would rewrite a verified program.
-// A submit cut short between its card write and `submitted: true` counts as submitted
-// too: its registers are out of the hand, and taking one out of a register would drop it
-// from the game. No robot, or no game, is the silent no-op it has always been.
-async function programmerAsync(gameId: string) {
+// The caller's robot while it may still be programmed, or nothing. The three methods below
+// return quietly on nothing: a click that loses a race with the clock is no error to show.
+async function programmingPlayerAsync(gameId: string) {
+  const game = await Games.findOneAsync(gameId);
+  if (game?.gamePhase !== GameState.PHASE.PROGRAM) return;
   // Every method here is `open: false` (./config.ts), so the logged-in check has already
   // run — in the stub as well as on the server — and there is a user id to query on.
   const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
-  const game = await Games.findOneAsync(gameId);
-  if (!player || !game) return null;
-  const cards = await Cards.findOneAsync({ playerId: player._id });
-  if (
-    game.gamePhase !== GameState.PHASE.PROGRAM ||
-    player.submitted ||
-    takenFromHand(cards, player.notLockedCnt()).length > 0
-  ) {
-    throw new Meteor.Error(409, 'The program can only be changed while programming.');
-  }
-  return { player, cards };
-}
-
-// A register the player may fill: damage locks the last ones, and their cards stay.
-function checkRegister(player: Player, index: number) {
-  if (!Number.isInteger(index) || index < 0 || index >= player.notLockedCnt()) {
-    throw new Meteor.Error(400, 'There is no such register to change.');
-  }
+  return player?.submitted ? undefined : player;
 }
 
 export const selectCard = createMethod({
@@ -62,15 +42,9 @@ export const selectCard = createMethod({
   serverOnly: false,
   validate: checkArgsWith(schemas.selectCard),
   async run({ gameId, card, index }: Doc<typeof schemas.selectCard>) {
-    const programmer = await programmerAsync(gameId);
-    if (!programmer) return;
-    const { player, cards } = programmer;
-    checkRegister(player, index);
-    // The submit's verify used to be the only check, and it runs once, at the submit.
-    if (!cards?.handCards.includes(card)) {
-      throw new Meteor.Error(400, 'That card is not in your hand.');
-    }
-    await player.chooseCardAsync(cards, card, index);
+    const player = await programmingPlayerAsync(gameId);
+    if (!player) return;
+    await player.chooseCardAsync(card, index);
     return await player.getChosenCardsAsync();
   },
 });
@@ -80,11 +54,9 @@ export const deselectCard = createMethod({
   serverOnly: false,
   validate: checkArgsWith(schemas.deselectCard),
   async run({ gameId, index }: Doc<typeof schemas.deselectCard>) {
-    const programmer = await programmerAsync(gameId);
-    if (!programmer) return;
-    const { player, cards } = programmer;
-    checkRegister(player, index);
-    if (cards) await player.unchooseCardsAsync(cards, [index]);
+    const player = await programmingPlayerAsync(gameId);
+    if (!player) return;
+    await player.unchooseCardAsync(index);
     return await player.getChosenCardsAsync();
   },
 });
@@ -94,12 +66,9 @@ export const deselectAllCards = createMethod({
   serverOnly: false,
   validate: checkArgsWith(schemas.deselectAllCards),
   async run({ gameId }: Doc<typeof schemas.deselectAllCards>) {
-    const programmer = await programmerAsync(gameId);
-    if (!programmer) return;
-    const { player, cards } = programmer;
-    // One write for every open register, against the row as it was checked.
-    const open = Array.from({ length: player.notLockedCnt() }, (_, i) => i);
-    if (cards) await player.unchooseCardsAsync(cards, open);
+    const player = await programmingPlayerAsync(gameId);
+    if (!player) return;
+    for (let i = 0; i < player.notLockedCnt(); i++) await player.unchooseCardAsync(i);
   },
 });
 
@@ -110,7 +79,7 @@ export const playCards = createMethod({
   validate: checkArgsWith(schemas.playCards),
   async run({ gameId, programRound }: Doc<typeof schemas.playCards>) {
     const game = await Games.findOneAsync(gameId);
-    // Logged in, as in selectCard above.
+    // Logged in, as in programmingPlayerAsync above.
     const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
     if (!game || !player) throw new Meteor.Error(404, `Game/Player not found! ${gameId}`);
 
@@ -158,7 +127,7 @@ export const togglePowerDown = createMethod({
   validate: checkArgsWith(schemas.togglePowerDown),
   async run({ gameId }: Doc<typeof schemas.togglePowerDown>) {
     const game = await Games.findOneAsync(gameId);
-    // Logged in, as in selectCard above.
+    // Logged in, as in programmingPlayerAsync above.
     const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
     if (!game || !player) throw new Meteor.Error(404, `Game/Player not found! ${gameId}`);
 

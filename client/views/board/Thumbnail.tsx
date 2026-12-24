@@ -15,6 +15,8 @@ export interface ThumbnailProps {
   // Pixels per tile. It sizes both the box and, through `--tile-size`, the tiles game.css
   // draws in it, so the two cannot disagree.
   tileSize?: number;
+  // Shrink the tiles, in whole pixels, until the board fits the container query's width.
+  fit?: boolean;
   // The lobby names the board in its panel heading instead.
   showTitle?: boolean;
   // How many start squares to draw. The board's own number unless the lobby passes the
@@ -27,6 +29,7 @@ export interface ThumbnailProps {
 export function Thumbnail({
   board,
   tileSize = PREVIEW_TILE_SIZE,
+  fit = false,
   showTitle = true,
   showStart,
   extraClass = '',
@@ -34,11 +37,19 @@ export function Thumbnail({
   if (!board) return null;
 
   // React's style type has no custom properties, and `--tile-size` is one.
-  const size = {
-    width: `${board.width * tileSize}px`,
-    height: `${board.height * tileSize}px`,
-    '--tile-size': `${tileSize}px`,
-  } as CSSProperties;
+  const size = (
+    fit
+      ? {
+          width: `calc(var(--tile-size) * ${board.width})`,
+          height: `calc(var(--tile-size) * ${board.height})`,
+          '--tile-size': `min(${tileSize}px, round(down, 100cqw / ${board.width}, 1px))`,
+        }
+      : {
+          width: `${board.width * tileSize}px`,
+          height: `${board.height * tileSize}px`,
+          '--tile-size': `${tileSize}px`,
+        }
+  ) as CSSProperties;
 
   return (
     <>

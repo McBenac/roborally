@@ -46,10 +46,11 @@ const NEEDS_PASSWORD = 'Type your current password to change your email.';
 
 // The panel sits in the navbar's uppercase display-font list, so it resets all of that.
 const PANEL =
-  'absolute top-[calc(100%+10px)] right-0 z-20 w-[320px] rounded-panel border border-line bg-navy-deep p-5 text-left font-sans text-base font-normal tracking-normal normal-case shadow-[0_24px_60px_-24px_rgba(0,0,0,.7)]';
+  'absolute top-[calc(100%+10px)] right-0 z-20 w-[320px] max-w-[calc(100vw-24px)] rounded-panel border border-line bg-navy-deep p-5 text-left font-sans text-base font-normal tracking-normal normal-case shadow-[0_24px_60px_-24px_rgba(0,0,0,.7)]';
 const LABEL = 'mb-2 block text-xs font-semibold tracking-[.08em] text-muted uppercase';
+// 16px letters on a phone: iOS zooms the page into a field with smaller ones.
 const INPUT =
-  'block h-9 w-full rounded-control border border-white/16 bg-raised px-2.5 text-sm text-white placeholder:text-muted focus:border-teal';
+  'block h-9 w-full rounded-control border border-white/16 bg-raised px-2.5 text-sm text-white placeholder:text-muted focus:border-teal max-md:text-base';
 const HINT = 'mt-2 mb-0 text-xs leading-normal text-muted';
 const VERSION = 'mt-3 mb-0 text-center text-xs text-muted';
 const BTN =
@@ -58,7 +59,7 @@ const PRIMARY = `${BTN} border-0 bg-brand text-white hover:bg-[color-mix(in_srgb
 const GHOST = `${BTN} border border-white/22 bg-transparent text-white hover:border-white/40 hover:bg-raised`;
 // The same row as the navbar's Games and Ranking links; the journey pins its 40px height.
 const TOGGLE =
-  'inline-flex h-10 items-center rounded-control px-3 font-display text-sm font-bold tracking-[.08em] uppercase no-underline';
+  'inline-flex h-10 max-w-full items-center rounded-control px-3 font-display text-sm font-bold tracking-[.08em] uppercase no-underline max-md:px-1.5 max-md:text-xs max-md:tracking-[.04em]';
 const FOOTNOTE =
   'text-xs font-bold tracking-[.04em] text-teal uppercase whitespace-nowrap hover:text-white';
 // Same reset as the panel: a dialog is rendered from inside the navbar item too.
@@ -675,7 +676,7 @@ export function AccountsMenu() {
         >
           {/* Inside the link, so a click on the robot opens the menu as the name does. */}
           {user && <ShapePicture shape={menuShape} className="size-6 flex-none" />}
-          {user ? getUsername(user) : 'Sign in'}
+          <span className="truncate">{user ? getUsername(user) : 'Sign in'}</span>
         </a>
       )}
       {panel.open && (

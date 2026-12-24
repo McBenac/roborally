@@ -4,7 +4,7 @@
 import { useRovingRadios } from './useRovingRadios.ts';
 
 const RADIO =
-  'h-8 rounded-full border-0 px-2 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'h-8 max-md:h-11 rounded-full border-0 px-2 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const RADIO_CHECKED = 'cursor-pointer bg-teal text-navy';
 const RADIO_IDLE =
   'cursor-pointer bg-transparent text-white/70 hover:bg-raised-hover hover:text-white';

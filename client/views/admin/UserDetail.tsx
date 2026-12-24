@@ -25,7 +25,7 @@ const EYEBROW = 'mb-2 block text-xs font-semibold tracking-[.08em] text-muted up
 const KIND = 'mt-1 block text-xs font-semibold tracking-[.08em] text-muted uppercase';
 const SECTION = 'mt-7 text-left';
 const INPUT =
-  'block h-10 w-full rounded-control border border-white/16 bg-raised px-3 text-sm text-white placeholder:text-muted focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'block h-10 w-full rounded-control border border-white/16 bg-raised px-3 text-sm text-white placeholder:text-muted focus:border-teal max-md:text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const NOTE = 'mt-2 mb-0 text-xs text-muted';
 const BTN =
   'inline-flex h-10 w-full items-center justify-center rounded-control px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
@@ -114,7 +114,7 @@ export function UserDetail({
   return (
     <div className="text-left">
       <h2 className="mt-0 mb-0 text-center">
-        <span className="block truncate text-2xl">{name}</span>
+        <span className="block truncate text-lg">{name}</span>
         <span className={KIND}>{isSelf ? 'User — you' : 'User'}</span>
       </h2>
       <hr className="star-well mt-3 mb-2" />

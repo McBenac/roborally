@@ -29,7 +29,7 @@ export function AdminPage() {
   return (
     <>
       <nav aria-label="Admin screens" className={STRIP}>
-        <h2 className="m-0 text-2xl">Admin</h2>
+        <h2 className="m-0 text-lg">Admin</h2>
         <div className={TRACK}>
           {SCREENS.map(({ to, label }) => (
             <NavLink

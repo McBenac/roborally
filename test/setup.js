@@ -118,7 +118,13 @@ function matchesCondition(values, cond) {
   if (cond instanceof Date) {
     return some((v) => v instanceof Date && v.getTime() === cond.getTime());
   }
-  if (cond && typeof cond === 'object' && !Array.isArray(cond)) {
+  // A whole array matches one with the same values in the same order.
+  if (Array.isArray(cond)) {
+    return some(
+      (v) => Array.isArray(v) && v.length === cond.length && v.every((x, i) => x === cond[i])
+    );
+  }
+  if (cond && typeof cond === 'object') {
     return Object.entries(cond).every(([op, opVal]) => {
       switch (op) {
         case '$gt':
@@ -161,14 +167,6 @@ function matchesCondition(values, cond) {
   // Mongo treats `{field: null}` as "null or missing", which is how
   // client/views/game/GameList.tsx and CreateGameForm.tsx select the games that have no winner yet.
   if (cond === null) return some((v) => v == null);
-  // An array matches an array field holding the same values in the same order, as in
-  // Mongo; the register writes in collections/players.ts pin the cards row this way. Plain
-  // values only, which is all those arrays hold.
-  if (Array.isArray(cond)) {
-    return some(
-      (v) => Array.isArray(v) && v.length === cond.length && v.every((x, i) => x === cond[i])
-    );
-  }
   return some((v) => v === cond);
 }
 

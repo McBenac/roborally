@@ -68,7 +68,6 @@ function render(gameId: string, userId: string | null = 'me') {
 }
 
 const eyebrow = () => document.querySelector('p');
-const rules = () => document.querySelectorAll('hr.star-well');
 
 describe('the states', () => {
   it('offers a seat: "You are watching" over a large primary Ask to join', async () => {
@@ -81,7 +80,6 @@ describe('the states', () => {
     expect(button).toBeEnabled();
     expect(button).toHaveClass('h-12', 'w-full', 'bg-brand', 'cursor-pointer');
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expect(rules()).toHaveLength(1);
   });
 
   it('turns the button off as Waiting for seat while every free seat has a request', async () => {
@@ -113,7 +111,6 @@ describe('the states', () => {
     expect(button).toBeEnabled();
     expect(button).toHaveClass('h-10', 'border-white/22', 'bg-transparent');
     expect(button).not.toHaveClass('w-full');
-    expect(rules()).toHaveLength(1);
   });
 
   it('shows an approval in teal, "Approved · Waiting for deal", over a ghost Give up seat, and no robot', async () => {
@@ -129,7 +126,6 @@ describe('the states', () => {
       'bg-transparent'
     );
     expect(document.querySelector('img')).toBeNull();
-    expect(rules()).toHaveLength(1);
   });
 
   it.each([

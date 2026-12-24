@@ -28,22 +28,20 @@ export function BoardPage() {
   if (feed === 'gone') return <Navigate to={paths.gameList()} replace />;
 
   return (
-    <div className="cols">
+    <div className="board-page">
       <Panel tight>
         <Board />
       </Panel>
       {/* `right-panel` is contract: the browser journey reads the phase heading under it. */}
-      <div className="stack right-panel">
+      <div className="right-panel">
         {/* A panel of its own above the cards, and nothing at all while nobody waits. */}
         <JoinRequests />
-        {/* The card panel writes `data-countdown` on its root, and the panel's stylesheet
-            recolours itself from that through `:has()`. */}
-        <Panel>
-          <CardPanel seatsLoaded={!playersLoading && !requestsLoading} />
-        </Panel>
-        <Panel>
-          <ChatPanel />
-        </Panel>
+        {/* The chat scrolls with the other robots, under the reader's own. */}
+        <CardPanel seatsLoaded={!playersLoading && !requestsLoading}>
+          <Panel>
+            <ChatPanel />
+          </Panel>
+        </CardPanel>
       </div>
     </div>
   );

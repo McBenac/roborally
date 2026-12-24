@@ -152,18 +152,27 @@ export async function forceSubmitStragglersAsync(gameId: string, programRound: n
     lives: { $gt: 0 },
   }).fetchAsync();
   let marked = 0;
+  let failure: unknown = null;
   for (const { _id } of stragglers) {
-    // Read again right before the mark: a player can submit or power up while the ones
-    // before are verified, and a stale document would verify twice or repair for free.
-    const straggler = await Players.findOneAsync({ _id, submitted: false });
-    if (!straggler) continue;
-    console.log(`Player ${straggler.name} did not respond, submitting random cards`);
-    // Lost to the player's own submit landing in the same moment: that one drives.
-    if (await CardLogic.markSubmittedAsync(straggler)) marked++;
+    // One player failing must not keep the others from being submitted, or the turn from
+    // being driven. The first failure is thrown once the rest are done, so the caller still
+    // tells the players (`scheduleAutoSubmit`) or logs it.
+    try {
+      // Read again right before the mark: a player can submit or power up while the ones
+      // before are verified, and a stale document would verify twice or repair for free.
+      const straggler = await Players.findOneAsync({ _id, submitted: false });
+      if (!straggler) continue;
+      console.log(`Player ${straggler.name} did not respond, submitting random cards`);
+      // Lost to the player's own submit landing in the same moment: that one drives.
+      if (await CardLogic.markSubmittedAsync(straggler)) marked++;
+    } catch (err) {
+      console.error(`Could not submit for player ${_id} in game ${gameId}`, err);
+      failure ??= err;
+    }
   }
   // Nobody marked means the last submit came from somewhere else, and so does the drive.
-  if (marked === 0) return;
-  await CardLogic.driveAfterSubmitAsync(gameId);
+  if (marked > 0) await CardLogic.driveAfterSubmitAsync(gameId);
+  if (failure) throw failure;
 }
 
 // How often a submit's verify reads the cards row again when a write landed between its read

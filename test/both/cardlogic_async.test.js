@@ -330,7 +330,9 @@ describe('submitCardsAsync', () => {
 
     await vi.advanceTimersByTimeAsync(GameLogic.TIMER * 1000 + 2500 + 10);
 
-    expect(errors.mock.calls[0][0]).toBe(`autoSubmitIfTimedOut failed for game ${game._id}`);
+    expect(errors.mock.calls.map(([message]) => message)).toContain(
+      `autoSubmitIfTimedOut failed for game ${game._id}`
+    );
     // Without this line the turn just stops and nobody knows why. The wording points at
     // the manual submit, which still works and re-drives the turn.
     const messages = (await Chat.find({ gameId: game._id }).fetchAsync()).map((c) => c.message);
@@ -808,6 +810,34 @@ describe('forceSubmitStragglersAsync', () => {
     // One claim, the `timer: -1` one: no clock was armed for the last straggler on the way.
     expect(gameDoc.step).toBe(game.step + 1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // One player whose submit throws, a cards row a write broke, must not keep the others
+  // from being submitted, or the turn from going on.
+  it('still submits the others and drives the turn when one player fails', async () => {
+    const game = await insertGame({ timer: 0 });
+    const broken = await insertStraggler(game._id, 'ann');
+    const fine = await insertStraggler(game._id, 'bob');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const nextPhase = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+    const drive = vi.spyOn(CardLogic, 'driveAfterSubmitAsync');
+    const mark = CardLogic.markSubmittedAsync.bind(CardLogic);
+    vi.spyOn(CardLogic, 'markSubmittedAsync').mockImplementation(async (player) => {
+      if (player._id === broken._id) throw new Error('simulated failure');
+      return mark(player);
+    });
+
+    // Thrown once the others are done, for the caller to report.
+    await expect(forceSubmitStragglersAsync(game._id, game.programRound)).rejects.toThrow(
+      'simulated failure'
+    );
+
+    expect((await Players.findOneAsync(broken._id)).submitted).toBe(false);
+    expect((await Players.findOneAsync(fine._id)).submitted).toBe(true);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(drive).toHaveBeenCalledTimes(1);
+    // The turn waits on the player whose submit failed.
+    expect(nextPhase).not.toHaveBeenCalled();
   });
 
   it('leaves a turn already in play alone when everyone submitted in time', async () => {

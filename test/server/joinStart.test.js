@@ -337,6 +337,30 @@ describe('a join cut off between its two rows', () => {
   });
 });
 
+describe('a seated player joining again', () => {
+  it('leaves no cards row and no chat line when the seat goes after the join read it', async () => {
+    const { gameId } = await lobby();
+    const user = await loginAs();
+    await joinGameAsync(gameId, user);
+    const seat = await Players.findOneAsync({ gameId, userId: user._id });
+    const lines = await Chat.find({ gameId }).countAsync();
+    const upsert = Cards.upsertAsync.bind(Cards);
+    // The seat's two rows go, as a leave in another tab takes them, just before the join
+    // writes the cards row.
+    vi.spyOn(Cards, 'upsertAsync').mockImplementationOnce(async (...args) => {
+      await Cards.removeAsync({ playerId: seat._id });
+      await Players.removeAsync(seat._id);
+      return await upsert(...args);
+    });
+
+    await expect(joinGameAsync(gameId, user)).rejects.toMatchObject({ error: 409 });
+
+    expect(await Games.findOneAsync(gameId)).toBeDefined();
+    expect(await Cards.find({ playerId: seat._id }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(lines);
+  });
+});
+
 describe('the deal writing a missing cards row', () => {
   it('lets a join that writes it at the same moment through, with one row', async () => {
     await ensureIndexesAsync();
@@ -399,6 +423,26 @@ describe('a join beside the removal of the game', () => {
 
     await expect(joinGameAsync(gameId, late)).rejects.toMatchObject({ error: 404 });
 
+    expect(await Players.find({ gameId }).countAsync()).toBe(0);
+    expect(await Cards.find({ gameId }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(0);
+  });
+
+  it('leaves nothing when the game goes after a seated player rejoining read the seat', async () => {
+    const { gameId } = await lobby();
+    const user = await loginAs();
+    await joinGameAsync(gameId, user);
+    const lines = await Chat.find({ gameId }).countAsync();
+    const upsert = Cards.upsertAsync.bind(Cards);
+    // The whole removal, just before the join writes the seat's cards row.
+    vi.spyOn(Cards, 'upsertAsync').mockImplementationOnce(async (...args) => {
+      await (await Games.findOneAsync(gameId)).removeWithChildrenAsync();
+      return await upsert(...args);
+    });
+
+    await expect(joinGameAsync(gameId, user)).rejects.toMatchObject({ error: 404 });
+
+    expect(lines).toBeGreaterThan(0);
     expect(await Players.find({ gameId }).countAsync()).toBe(0);
     expect(await Cards.find({ gameId }).countAsync()).toBe(0);
     expect(await Chat.find({ gameId }).countAsync()).toBe(0);

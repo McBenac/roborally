@@ -58,7 +58,19 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
     // A join cut off between its two writes left the player row alone. The next try writes
     // the other, or the player would have no hand to be dealt.
     await writeCardsRowAsync(gameId, seated._id, user!._id);
-    await game.chatAsync(joinedLine(author), gameId);
+    const chatId = await game.chatAsync(joinedLine(author), gameId);
+    // The game, or the seat, can have gone since the reads above, before the two writes; the
+    // removal that took them does not come back for what this join wrote after it.
+    let gone = null;
+    if (!(await Games.findOneAsync(gameId))) gone = new Meteor.Error(404, 'Game id not found!');
+    else if (!(await Players.findOneAsync(seated._id))) {
+      gone = new Meteor.Error(409, 'You no longer have a seat in this game.');
+    }
+    if (gone) {
+      await Cards.removeAsync({ playerId: seated._id });
+      await Chat.removeAsync(chatId);
+      throw gone;
+    }
   } else {
     // A seat in a started game goes through a request the owner answers, and the deal, or the
     // approval itself while the players program, gives it a start point and a robotId within

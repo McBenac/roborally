@@ -3875,6 +3875,8 @@ describe('togglePowerDown', () => {
 });
 
 describe('addMessage', () => {
+  beforeEach(() => insertGame({ _id: 'g1' }));
+
   it('refuses an anonymous caller', async () => {
     logout();
     await expect(call('addMessage', { message: 'hi', gameId: 'g' })).rejects.toMatchObject({
@@ -3891,6 +3893,19 @@ describe('addMessage', () => {
     const chat = await Chat.findOneAsync({ gameId: 'g1' });
     expect(chat).toMatchObject({ message: 'hello', gameId: 'g1', userId: user._id, author: 'Ben' });
     expect(chat.submitted).toBeTypeOf('number');
+  });
+
+  it('refuses a game that does not exist, and keeps the lobby open', async () => {
+    await loginAs({ profile: { name: 'Ben' } });
+
+    await expect(call('addMessage', { message: 'hi', gameId: 'gone' })).rejects.toMatchObject({
+      error: 404,
+      reason: 'This game no longer exists.',
+    });
+    expect(await Chat.find().countAsync()).toBe(0);
+
+    await call('addMessage', { message: 'hi', gameId: 'global' });
+    expect(await Chat.find().countAsync()).toBe(1);
   });
 
   it('stores the message trimmed', async () => {
@@ -3964,6 +3979,19 @@ describe('addMessage', () => {
 });
 
 describe('resendVerificationEmail', () => {
+  beforeEach(() => (Accounts._options.sendVerificationEmail = true));
+  afterEach(() => delete Accounts._options.sendVerificationEmail);
+
+  it('refuses while the server does not verify addresses, whatever the address', async () => {
+    delete Accounts._options.sendVerificationEmail;
+    const send = vi.spyOn(Accounts, 'sendVerificationEmail').mockImplementation(() => {});
+
+    await expect(
+      call('resendVerificationEmail', { email: 'nobody@example.com' })
+    ).rejects.toMatchObject({ error: 409 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('refuses an address with no account', async () => {
     await expect(
       call('resendVerificationEmail', { email: 'nobody@example.com' })
@@ -4046,7 +4074,15 @@ describe('isEmailAvailable', () => {
 
       process.env.MAIL_URL = 'smtp://localhost';
       await expect(call('isEmailAvailable')).resolves.toBe(true);
+
+      delete process.env.MAIL_URL;
+      Meteor.settings.packages = { email: { service: 'Mailgun' } };
+      await expect(call('isEmailAvailable')).resolves.toBe(true);
+
+      Meteor.settings.packages = { email: { user: 'ann' } };
+      await expect(call('isEmailAvailable')).resolves.toBe(false);
     } finally {
+      delete Meteor.settings.packages;
       Meteor.isDevelopment = true;
       if (previous === undefined) delete process.env.MAIL_URL;
       else process.env.MAIL_URL = previous;

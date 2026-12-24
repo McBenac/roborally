@@ -58,40 +58,51 @@ export class Player {
   hasOptionCard(optionName: string) {
     return Boolean(this.optionCards[optionName]);
   }
-  async chooseCardAsync(card: number, index: number) {
-    const cards = await this.getChosenCardsAsync();
-    let inc = 0;
-    if (cards[index] === CardLogic.EMPTY) inc = 1;
-    cards[index] = card;
-    if (Meteor.isServer) console.log('update chosen cards', index, card);
-    await Cards.updateAsync(
-      { playerId: this._id },
-      {
-        $set: { chosenCards: cards },
-      }
+  // The register's content if this index may still be changed, with the hand it was read
+  // beside. A submit takes the programmed cards out of the hand, so a programmed card missing
+  // from it means the submit has already checked the program.
+  private async openRegisterAsync(index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.notLockedCnt()) return;
+    const doc = await Cards.findOneAsync({ playerId: this._id });
+    if (!doc) return;
+    const { handCards, chosenCards } = doc;
+    const checked = chosenCards
+      .slice(0, this.notLockedCnt())
+      .some((card) => card !== CardLogic.EMPTY && !handCards.includes(card));
+    return checked ? undefined : { handCards, chosenCards };
+  }
+  // Selects on the hand as it was read, so a submit that lands in between wins.
+  private async setRegisterAsync(
+    index: number,
+    card: number,
+    face: number,
+    { handCards, chosenCards }: Pick<CardDoc, 'handCards' | 'chosenCards'>
+  ) {
+    const was = chosenCards[index] === CardLogic.EMPTY ? 0 : 1;
+    const is = card === CardLogic.EMPTY ? 0 : 1;
+    chosenCards[index] = card;
+    const written = await Cards.updateAsync(
+      // Mongo matches a whole array by value; @types/meteor only knows matching one element.
+      { playerId: this._id, handCards } as Mongo.Selector<CardDoc>,
+      { $set: { chosenCards } }
     );
-    this.cards[index] = CardLogic.COVERED;
-    await Players.updateAsync(this._id, {
-      $set: { cards: this.cards },
-      $inc: { chosenCardsCnt: inc },
-    });
+    if (!written) return;
+    this.cards[index] = face;
+    await Players.updateAsync(
+      { _id: this._id, submitted: { $ne: true } },
+      { $set: { cards: this.cards }, $inc: { chosenCardsCnt: is - was } }
+    );
+  }
+  async chooseCardAsync(card: number, index: number) {
+    const open = await this.openRegisterAsync(index);
+    if (!open || !open.handCards.includes(card) || open.chosenCards.includes(card)) return;
+    if (Meteor.isServer) console.log('update chosen cards', index, card);
+    await this.setRegisterAsync(index, card, CardLogic.COVERED, open);
   }
   async unchooseCardAsync(index: number) {
-    const cards = await this.getChosenCardsAsync();
-    if (cards[index] !== CardLogic.EMPTY) {
-      cards[index] = CardLogic.EMPTY;
-      await Cards.updateAsync(
-        { playerId: this._id },
-        {
-          $set: { chosenCards: cards },
-        }
-      );
-      this.cards[index] = CardLogic.EMPTY;
-      await Players.updateAsync(this._id, {
-        $set: { cards: this.cards },
-        $inc: { chosenCardsCnt: -1 },
-      });
-    }
+    const open = await this.openRegisterAsync(index);
+    if (!open || open.chosenCards[index] === CardLogic.EMPTY) return;
+    await this.setRegisterAsync(index, CardLogic.EMPTY, CardLogic.EMPTY, open);
   }
   async isOnBoardAsync() {
     const board = await this.boardAsync();

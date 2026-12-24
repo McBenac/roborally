@@ -1,6 +1,6 @@
 // The onlooker's way into a started game, on the card panel where a seated player's own row
 // would be: a raised box with an eyebrow and one button — ask, wait, withdraw or give the
-// seat up — and the star rule under it. Nothing at all when there is nothing to ask for.
+// seat up. Nothing at all when there is nothing to ask for.
 import { useState } from 'react';
 import { useFind, useTracker } from 'meteor/react-meteor-data';
 import { BoardBox } from '../../../both/board_box.ts';
@@ -22,7 +22,7 @@ const EYEBROW_APPROVED = 'text-xs leading-none font-semibold tracking-[.08em] te
 const BTN =
   'inline-flex items-center justify-center rounded-control px-4 font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const ASK_SIZE = 'h-12 w-full text-base';
-const GHOST_SIZE = 'h-10 text-sm';
+const GHOST_SIZE = 'h-10 text-sm max-md:h-11';
 const PRIMARY =
   'cursor-pointer border-0 bg-brand text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)]';
 const PRIMARY_OFF = 'cursor-not-allowed border-0 bg-brand text-white opacity-45';
@@ -87,20 +87,17 @@ export function JoinPanel({ game, userId }: JoinPanelProps) {
   const variant = asking ? (off ? PRIMARY_OFF : PRIMARY) : off ? GHOST_OFF : GHOST;
 
   return (
-    <>
-      {/* Polite, so a screen reader hears the owner's answer arrive. */}
-      <div className={BOX} aria-live="polite">
-        <p className={state === 'approved' ? EYEBROW_APPROVED : EYEBROW}>{WORDS[state].eyebrow}</p>
-        <button
-          type="button"
-          className={`${BTN} ${asking ? ASK_SIZE : GHOST_SIZE} ${variant}`}
-          disabled={off}
-          onClick={send}
-        >
-          {WORDS[state].button}
-        </button>
-      </div>
-      <hr className="star-well mt-6 mb-7" />
-    </>
+    // Polite, so a screen reader hears the owner's answer arrive.
+    <div className={BOX} aria-live="polite">
+      <p className={state === 'approved' ? EYEBROW_APPROVED : EYEBROW}>{WORDS[state].eyebrow}</p>
+      <button
+        type="button"
+        className={`${BTN} ${asking ? ASK_SIZE : GHOST_SIZE} ${variant}`}
+        disabled={off}
+        onClick={send}
+      >
+        {WORDS[state].button}
+      </button>
+    </div>
   );
 }

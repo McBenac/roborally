@@ -118,7 +118,13 @@ function matchesCondition(values, cond) {
   if (cond instanceof Date) {
     return some((v) => v instanceof Date && v.getTime() === cond.getTime());
   }
-  if (cond && typeof cond === 'object' && !Array.isArray(cond)) {
+  // A whole array matches one with the same values in the same order.
+  if (Array.isArray(cond)) {
+    return some(
+      (v) => Array.isArray(v) && v.length === cond.length && v.every((x, i) => x === cond[i])
+    );
+  }
+  if (cond && typeof cond === 'object') {
     return Object.entries(cond).every(([op, opVal]) => {
       switch (op) {
         case '$gt':

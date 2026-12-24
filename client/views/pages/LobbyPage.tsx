@@ -31,12 +31,14 @@ export function LobbyPage() {
 
   return (
     <div className="cols">
-      <div className="stack">
+      {/* On a phone the two columns are one: the board, the actions, the seats, then the options
+          and the chat, so Start game is not under every option. */}
+      <div className="stack max-md:contents">
         <Panel>
           <SelectedBoard />
         </Panel>
         {/* Two columns with the page's gap: on the 1248px page, 380px each. */}
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-2 gap-6 max-md:order-1 max-md:grid-cols-1">
           <Panel>
             <GameOptions />
           </Panel>
@@ -45,14 +47,14 @@ export function LobbyPage() {
           </Panel>
         </div>
       </div>
-      <div className="stack right-panel">
+      <div className="stack right-panel max-md:contents">
         <Panel>
           <GameActions />
         </Panel>
         <Panel>
           <PlayerList />
         </Panel>
-        <Panel>
+        <Panel className="max-md:order-2">
           <ChatPanel />
         </Panel>
       </div>

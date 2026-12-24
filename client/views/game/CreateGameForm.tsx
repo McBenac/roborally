@@ -43,7 +43,7 @@ export function CreateGameForm() {
 
   return (
     <>
-      <h2 className="mt-0 text-3xl">Create game</h2>
+      <h2 className="mt-0 text-[22px]">Create game</h2>
       <hr className="star-well mt-3 mb-7" />
       {ownGame ? (
         <p className="text-base">

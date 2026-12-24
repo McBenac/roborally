@@ -19,23 +19,32 @@ import { Players } from '../../collections/players.ts';
 // else here takes the app-wide `serverOnly: true` from ./config.ts and runs on the server
 // only, `playCards` and `togglePowerDown` included.
 //
-// A simulated body may therefore touch nothing the browser does not have. `Players`, and
-// the `Cards` doc that `chooseCardAsync` writes through, both arrive on the `players` and
-// `cards` subscriptions every client on /board/:id holds; a server-only import, or a
+// A simulated body may therefore touch nothing the browser does not have. `Games`,
+// `Players`, and the `Cards` doc that `chooseCardAsync` writes through, all arrive on
+// subscriptions every client on /board/:id holds; a server-only import, or a
 // collection the client cannot see, would throw inside the stub — and with
 // `throwStubExceptions` on by default that rejects the call before the server hears about
 // it.
+
+// The caller's robot while it may still be programmed, or nothing. The three methods below
+// return quietly on nothing: a click that loses a race with the clock is no error to show.
+async function programmingPlayerAsync(gameId: string) {
+  const game = await Games.findOneAsync(gameId);
+  if (game?.gamePhase !== GameState.PHASE.PROGRAM) return;
+  // Every method here is `open: false` (./config.ts), so the logged-in check has already
+  // run — in the stub as well as on the server — and there is a user id to query on.
+  const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
+  return player?.submitted ? undefined : player;
+}
 
 export const selectCard = createMethod({
   name: 'selectCard',
   serverOnly: false,
   validate: checkArgsWith(schemas.selectCard),
   async run({ gameId, card, index }: Doc<typeof schemas.selectCard>) {
-    // Every method here is `open: false` (./config.ts), so the logged-in check has already
-    // run — in the stub as well as on the server — and there is a user id to query on.
-    const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
+    const player = await programmingPlayerAsync(gameId);
     if (!player) return;
-    if (index < player.notLockedCnt()) await player.chooseCardAsync(card, index);
+    await player.chooseCardAsync(card, index);
     return await player.getChosenCardsAsync();
   },
 });
@@ -45,10 +54,9 @@ export const deselectCard = createMethod({
   serverOnly: false,
   validate: checkArgsWith(schemas.deselectCard),
   async run({ gameId, index }: Doc<typeof schemas.deselectCard>) {
-    // Logged in, as in selectCard above.
-    const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
+    const player = await programmingPlayerAsync(gameId);
     if (!player) return;
-    if (index < player.notLockedCnt()) await player.unchooseCardAsync(index);
+    await player.unchooseCardAsync(index);
     return await player.getChosenCardsAsync();
   },
 });
@@ -58,8 +66,7 @@ export const deselectAllCards = createMethod({
   serverOnly: false,
   validate: checkArgsWith(schemas.deselectAllCards),
   async run({ gameId }: Doc<typeof schemas.deselectAllCards>) {
-    // Logged in, as in selectCard above.
-    const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
+    const player = await programmingPlayerAsync(gameId);
     if (!player) return;
     for (let i = 0; i < player.notLockedCnt(); i++) await player.unchooseCardAsync(i);
   },
@@ -72,7 +79,7 @@ export const playCards = createMethod({
   validate: checkArgsWith(schemas.playCards),
   async run({ gameId, programRound }: Doc<typeof schemas.playCards>) {
     const game = await Games.findOneAsync(gameId);
-    // Logged in, as in selectCard above.
+    // Logged in, as in programmingPlayerAsync above.
     const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
     if (!game || !player) throw new Meteor.Error(404, `Game/Player not found! ${gameId}`);
 
@@ -120,7 +127,7 @@ export const togglePowerDown = createMethod({
   validate: checkArgsWith(schemas.togglePowerDown),
   async run({ gameId }: Doc<typeof schemas.togglePowerDown>) {
     const game = await Games.findOneAsync(gameId);
-    // Logged in, as in selectCard above.
+    // Logged in, as in programmingPlayerAsync above.
     const player = await Players.findOneAsync({ gameId, userId: Meteor.userId()! });
     if (!game || !player) throw new Meteor.Error(404, `Game/Player not found! ${gameId}`);
 

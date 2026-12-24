@@ -40,7 +40,9 @@ export const addMessage = createMethod({
 
     if (gameId !== 'global') {
       const game = await Games.findOneAsync(gameId, { fields: { gamePhase: 1, stopped: 1 } });
-      const closesAt = game && chatClosesAt(game);
+      // Nothing would ever remove a message left for a game that is gone.
+      if (!game) throw new Meteor.Error(404, 'This game no longer exists.');
+      const closesAt = chatClosesAt(game);
       if (closesAt !== undefined && Date.now() >= closesAt) {
         throw new Meteor.Error(403, 'The chat for this game is closed.');
       }

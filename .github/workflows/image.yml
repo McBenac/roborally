@@ -101,8 +101,8 @@ jobs:
             exit 1
           fi
           if ! docker compose -f docker-compose-dev.yml config --format json \
-            | jq -e '[.services.mongo.ports[]?.host_ip] | length > 0 and all(. == "127.0.0.1")' > /dev/null; then
-            echo "::error file=docker-compose-dev.yml::mongo may publish to 127.0.0.1 only."
+            | jq -e '[.services.mongo.ports[]?.host_ip] | all(. == "127.0.0.1")' > /dev/null; then
+            echo "::error file=docker-compose-dev.yml::mongo may publish to 127.0.0.1 only, or not at all."
             exit 1
           fi
 

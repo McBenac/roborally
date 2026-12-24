@@ -315,8 +315,11 @@ const schema = {
   //
   // A lobby seat whose join has not yet checked the game again since writing it
   // (`takeSeatAsync` in both/methods/games.ts). Such a seat is in no game yet: the `players`
-  // publication and the game's own reads of its players leave it out. The join clears it,
-  // and so does the start that places the seat.
+  // publication, and so the browsers and the board, leave it out, and so do
+  // `Game.playersAsync` and `Game.playerCntAsync` (`IN_GAME` below). The game's other reads of
+  // its players — `activePlayersAsync`, `livingPlayersAsync`, `playersOnBoardAsync`, the
+  // segment snapshot, and every plain `Players.find` — still find it. The join clears it, and
+  // so does the start that places the seat.
   joining: Optional(Boolean),
   //
   // 0..3, set when the game starts and on respawn.

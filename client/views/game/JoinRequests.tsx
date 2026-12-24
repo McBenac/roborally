@@ -26,7 +26,7 @@ const EYEBROW = 'text-xs leading-none font-semibold tracking-[.08em] text-teal u
 const ROW = 'flex items-center justify-between gap-3 rounded-control bg-raised py-2 pr-2 pl-3';
 const NAME = 'min-w-0 text-left text-sm leading-[1.2] font-semibold wrap-anywhere';
 const BTN =
-  'inline-flex h-9 items-center justify-center rounded-control px-3 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'inline-flex h-9 max-md:h-11 items-center justify-center rounded-control px-3 text-sm font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const GHOST =
   'cursor-pointer border border-white/22 bg-transparent text-white hover:border-white/40 hover:bg-raised';
 const GHOST_OFF = 'cursor-not-allowed border border-white/22 bg-transparent text-white opacity-45';

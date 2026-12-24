@@ -314,11 +314,14 @@ const schema = {
   // --- everything below arrives later ---
   //
   // A lobby seat whose join has not yet checked the game again since writing it
-  // (`takeSeatAsync` in both/methods/games.ts). Such a seat is in no game yet: the `players`
-  // publication, and so the browsers and the board, leave it out, and so do
-  // `Game.playersAsync` and `Game.playerCntAsync` (`IN_GAME` below). The game's other reads of
-  // its players — `activePlayersAsync`, `livingPlayersAsync`, `playersOnBoardAsync`, the
-  // segment snapshot, and every plain `Players.find` — still find it. The join clears it, and
+  // (`takeSeatAsync` in both/methods/games.ts). Such a seat is in no game yet, and a join cut
+  // off before its check can leave one behind in a game that has started since. The reads
+  // that decide the game leave it out (`IN_GAME` below): the `players` publication, and so
+  // the browsers and the board; `Game.playersAsync` and `Game.playerCntAsync`, and so the
+  // deal and the winner check; `activePlayersAsync`, `livingPlayersAsync` and
+  // `playersOnBoardAsync`, and so the turn; and `owingCountAsync` and the force-submit in
+  // both/cardlogic.ts, and so who is waited for. Seat counts, removals and the segment
+  // snapshot still find it, as does every other plain `Players.find`. The join clears it, and
   // so does the start that places the seat.
   joining: Optional(Boolean),
   //

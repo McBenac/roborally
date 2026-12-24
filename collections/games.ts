@@ -278,12 +278,14 @@ export class Game {
       needsRespawn: false,
       lives: { $gt: 0 },
       powerState: { $ne: GameLogic.OFF },
+      ...IN_GAME,
     }).fetchAsync();
   }
   async livingPlayersAsync() {
     return await Players.find({
       gameId: this._id,
       lives: { $gt: 0 },
+      ...IN_GAME,
     }).fetchAsync();
   }
   async playersOnBoardAsync() {
@@ -291,6 +293,7 @@ export class Game {
       gameId: this._id,
       needsRespawn: false,
       lives: { $gt: 0 },
+      ...IN_GAME,
     }).fetchAsync();
   }
   // Removing a game: the rows that belong to it, then the document itself. Children first,

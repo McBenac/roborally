@@ -5,6 +5,7 @@ import {
   autoSubmitIfTimedOut,
   CardLogic,
   forceSubmitStragglersAsync,
+  owingCountAsync,
   scheduleAutoSubmit,
   startTimerIfLastOwingAsync,
 } from '../../both/cardlogic.ts';
@@ -587,6 +588,39 @@ describe('driveAfterSubmitAsync', () => {
 
     expect(nextPhase).not.toHaveBeenCalled();
     expect(await Games.findOneAsync(game._id)).toEqual(game);
+  });
+});
+
+// A late join cut off right after its insert leaves a seat marked `joining` in a started game,
+// with no hand. Nobody waits on it, and the clock does not submit for it.
+describe('a seat a cut-off join left in a started game', () => {
+  async function withGhost(gameOverrides) {
+    const game = await insertGame(gameOverrides);
+    const robot = await insertPlayer(game._id, { name: 'ann', userId: 'ann' });
+    await insertCards(robot._id, game._id, { userId: 'ann', handCards: [1, 2, 3, 4, 5] });
+    const ghost = await insertPlayer(game._id, {
+      name: 'ghost',
+      userId: 'ghost',
+      joining: true,
+      position: { x: -1, y: -1 },
+    });
+    return { game, robot, ghost };
+  }
+
+  it('is not counted as owing cards', async () => {
+    const { game } = await withGhost();
+
+    expect(await owingCountAsync(game._id)).toBe(1);
+  });
+
+  it('is not submitted for when the clock runs out', async () => {
+    const { game, robot, ghost } = await withGhost({ timer: 0 });
+    vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+
+    await forceSubmitStragglersAsync(game._id, game.programRound);
+
+    expect((await Players.findOneAsync(robot._id)).submitted).toBe(true);
+    expect((await Players.findOneAsync(ghost._id)).submitted).toBe(false);
   });
 });
 

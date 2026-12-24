@@ -1453,6 +1453,7 @@ describe('startGame', () => {
     const gameId = await Games.insertAsync({
       userId: user._id,
       boardName: 'default',
+      gamePhase: GameState.PHASE.IDLE,
       max_player: 1,
     });
     await Players.insertAsync({ gameId, userId: 'a', name: 'a', position: { x: -1, y: -1 } });
@@ -1497,11 +1498,37 @@ describe('startGame', () => {
     expect(await messages(lobby._id)).toEqual([]);
   });
 
+  // The cleanup job's claim on an unstarted game ends it before the game is removed. A start
+  // after the claim would place every robot and write its chat line, and nothing would start.
+  it('refuses an unstarted game that has left the waiting phase, and writes nothing', async () => {
+    const nextPhase = vi.spyOn(GameState, 'nextGamePhaseAsync').mockResolvedValue();
+    const owner = await loginAs();
+    const game = await insertGame({
+      userId: owner._id,
+      gamePhase: GameState.PHASE.ENDED,
+      started: false,
+    });
+    const robot = await insertPlayer(game._id, {
+      userId: owner._id,
+      name: 'owner',
+      position: { x: -1, y: -1 },
+    });
+
+    await expect(call('startGame', { gameId: game._id })).rejects.toMatchObject({ error: 409 });
+
+    const after = await Players.findOneAsync(robot._id);
+    expect(after.position).toEqual({ x: -1, y: -1 });
+    expect(after.start).toBeUndefined();
+    expect(nextPhase).not.toHaveBeenCalled();
+    expect(await messages(game._id)).toEqual([]);
+  });
+
   it('refuses a board the catalog no longer has', async () => {
     const user = await loginAs();
     const gameId = await Games.insertAsync({
       userId: user._id,
       boardName: 'gone_board',
+      gamePhase: GameState.PHASE.IDLE,
       min_player: 1,
       max_player: 8,
     });
@@ -1518,6 +1545,7 @@ describe('startGame', () => {
     const gameId = await Games.insertAsync({
       userId: user._id,
       boardName: 'default',
+      gamePhase: GameState.PHASE.IDLE,
       min_player: 2,
       max_player: 8,
     });
@@ -1535,6 +1563,7 @@ describe('startGame', () => {
     const gameId = await Games.insertAsync({
       userId: user._id,
       boardName: 'default',
+      gamePhase: GameState.PHASE.IDLE,
       min_player: 1,
       max_player: 20,
     });
@@ -1561,6 +1590,7 @@ describe('startGame', () => {
     const gameId = await Games.insertAsync({
       userId: user._id,
       boardName: 'test',
+      gamePhase: GameState.PHASE.IDLE,
       min_player: 1,
       max_player: 8,
     });

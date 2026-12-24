@@ -540,6 +540,12 @@ export const startGame = createMethod({
     if (!BoardBox.hasBoard(game.boardName)) {
       throw new Meteor.Error(409, 'Board not available');
     }
+    // The cleanup job's claim on an unstarted game ends it before removing it (server/cron.ts).
+    // A start after the claim would place the robots and write its chat line for a game that
+    // never leaves the lobby.
+    if (game.gamePhase !== GameState.PHASE.IDLE) {
+      throw new Meteor.Error(409, 'Game is no longer open.');
+    }
 
     const players = await Players.find({ gameId }).fetchAsync();
     if (players.length < Math.max(1, game.min_player)) {

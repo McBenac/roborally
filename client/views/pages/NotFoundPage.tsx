@@ -24,7 +24,7 @@ export function NotFoundPage() {
   if (!signedIn) {
     return (
       <Panel className="mx-auto max-w-[640px]">
-        <h2 className="m-0 text-3xl">404 Not Found</h2>
+        <h2 className="m-0 text-[22px]">404 Not Found</h2>
       </Panel>
     );
   }
@@ -36,7 +36,7 @@ export function NotFoundPage() {
         <img className={FALLEN} src={robot} alt="" draggable={false} />
       </div>
       <p className="mt-6 mb-0 font-display text-7xl leading-none font-bold text-teal">404</p>
-      <h2 className="mt-3 mb-0 text-3xl">Off the board</h2>
+      <h2 className="mt-3 mb-0 text-[22px]">Off the board</h2>
       <hr className="star-well mt-3 mb-7" />
       <p className="mx-auto mt-0 mb-7 max-w-[420px] text-base leading-normal text-muted">
         Your robot fell into a pit. There is no page at this address.

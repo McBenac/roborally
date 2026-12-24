@@ -22,7 +22,6 @@
 // handlers rather than a reimplementation of them.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { isDeepStrictEqual } from 'node:util';
 
 function getPath(obj, path) {
   return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -119,14 +118,13 @@ function matchesCondition(values, cond) {
   if (cond instanceof Date) {
     return some((v) => v instanceof Date && v.getTime() === cond.getTime());
   }
-  // An array matches an array field equal to it element for element, in order, or one that
-  // holds such an array, as in Mongo. The removal of a cards row in both/methods/games.ts
-  // takes the row only while its hand is the one it read.
+  // A whole array matches one with the same values in the same order.
   if (Array.isArray(cond)) {
-    const equal = (v) => isDeepStrictEqual(v, cond);
-    return some((v) => equal(v) || (Array.isArray(v) && v.some(equal)));
+    return some(
+      (v) => Array.isArray(v) && v.length === cond.length && v.every((x, i) => x === cond[i])
+    );
   }
-  if (cond && typeof cond === 'object' && !Array.isArray(cond)) {
+  if (cond && typeof cond === 'object') {
     return Object.entries(cond).every(([op, opVal]) => {
       switch (op) {
         case '$gt':

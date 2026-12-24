@@ -7,8 +7,9 @@ import { modalAlert, modalConfirm } from '../../helper/modalDialogs.ts';
 import { X } from '../icons/X.tsx';
 import { accountName } from '../users/UserName.tsx';
 
+// On a phone the unseen `after` box makes it 44px to a finger.
 const BTN =
-  'inline-flex size-6 flex-none items-center justify-center rounded-card border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'inline-flex max-md:after:absolute max-md:after:size-11 size-6 flex-none items-center justify-center rounded-card border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const LIVE = 'cursor-pointer text-white/50 hover:bg-raised-hover hover:text-white';
 const OFF = 'cursor-not-allowed text-white/20';
 

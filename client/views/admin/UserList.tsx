@@ -13,15 +13,15 @@ import { Pager } from './Pager.tsx';
 import { usePagedSelection } from './usePagedSelection.ts';
 
 const INPUT =
-  'block h-11 min-w-0 flex-1 rounded-control border border-white/16 bg-raised px-3.5 text-sm text-white placeholder:text-muted focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'block h-11 min-w-0 flex-1 rounded-control border border-white/16 bg-raised px-3.5 text-sm text-white placeholder:text-muted focus:border-teal max-md:text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 // The board-select choice's selected look: a teal border and a teal name.
 const ROW =
-  'flex cursor-pointer items-center justify-between gap-4 rounded-control border-2 border-transparent bg-raised px-4 py-3 text-white hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'flex cursor-pointer items-center justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-2 rounded-control border-2 border-transparent bg-raised px-4 py-3 text-white hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const ROW_SELECTED =
-  'flex cursor-pointer items-center justify-between gap-4 rounded-control border-2 border-teal bg-raised px-4 py-3 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal [&_.name]:text-teal';
+  'flex cursor-pointer items-center justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-2 rounded-control border-2 border-teal bg-raised px-4 py-3 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal [&_.name]:text-teal';
 const NAME = 'name truncate text-lg font-semibold';
 const EMAIL = 'truncate text-[13px] text-muted';
-const META = 'text-xs whitespace-nowrap text-muted';
+const META = 'text-xs whitespace-nowrap text-muted max-md:whitespace-normal max-md:wrap-anywhere';
 const EMPTY = 'text-base text-muted';
 const ADD =
   'inline-flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-brand px-4 text-sm font-semibold text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
@@ -52,7 +52,7 @@ export function UserList({ adminIds, loading, selectedId, onSelect, onAdd }: Use
 
   return (
     <>
-      <h2 className="mt-0 text-3xl">Users</h2>
+      <h2 className="mt-0 text-[22px]">Users</h2>
       <hr className="star-well mt-3 mb-7" />
       <div className="mb-4 flex gap-3">
         <input
@@ -110,7 +110,7 @@ export function UserList({ adminIds, loading, selectedId, onSelect, onAdd }: Use
                       <div className={NAME}>{getUsername(user)}</div>
                       <div className={EMAIL}>{email?.address ?? 'no email address'}</div>
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <div className="flex shrink-0 flex-col items-end gap-1.5 max-md:items-start max-md:text-left">
                       <div className="flex gap-1.5">
                         {adminIds.includes(user._id) && <span className={PILL_ADMIN}>admin</span>}
                         {email && !email.verified && (

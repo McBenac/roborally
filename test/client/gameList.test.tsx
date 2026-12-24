@@ -182,7 +182,7 @@ describe('GameList', () => {
   it('says so under each heading when there is nothing to list', () => {
     renderAt(<GameList />);
 
-    expect(screen.getByText('No open games at the moment, create one at the right.')).toBeVisible();
+    expect(screen.getByText('No open games at the moment, create one.')).toBeVisible();
     expect(screen.getByText('No active games at the moment.')).toBeVisible();
   });
 });

@@ -142,7 +142,7 @@ describe('PlayerStatus', () => {
     });
 
     const row = container.querySelector('.smallhand')!;
-    expect(row).toHaveClass('grid-cols-6');
+    expect(row).toHaveClass('grid-cols-[repeat(6,minmax(0,var(--card)))]');
     expect(row.querySelectorAll('.gamecard')).toHaveLength(6);
     expect(row.lastElementChild).toHaveClass('powerdown');
     // Announced but not yet submitted: no pill.

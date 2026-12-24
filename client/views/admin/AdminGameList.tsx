@@ -27,7 +27,7 @@ import { usePagedSelection } from './usePagedSelection.ts';
 import { WonBy } from './WonBy.tsx';
 
 const INPUT =
-  'block h-11 w-full min-w-0 rounded-control border border-white/16 bg-raised px-3.5 text-sm text-white placeholder:text-muted focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'block h-11 w-full min-w-0 rounded-control border border-white/16 bg-raised px-3.5 text-sm text-white placeholder:text-muted focus:border-teal max-md:text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 // The admin shell's link track, as buttons: these filter one list rather than open a page.
 const TRACK = 'mb-4 inline-flex flex-wrap gap-1 rounded-[22px] bg-raised p-1';
 const FILTER =
@@ -37,12 +37,12 @@ const FILTER_OFF = `${FILTER} bg-transparent text-white/70 hover:bg-raised-hover
 const FILTER_COUNT = 'text-xs font-normal opacity-80';
 // The user list's row, with its selected look: a teal border and a teal name.
 const ROW =
-  'flex cursor-pointer items-center justify-between gap-4 rounded-control border-2 border-transparent bg-raised px-4 py-3 text-white hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'flex cursor-pointer items-center justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-2 rounded-control border-2 border-transparent bg-raised px-4 py-3 text-white hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const ROW_SELECTED =
-  'flex cursor-pointer items-center justify-between gap-4 rounded-control border-2 border-teal bg-raised px-4 py-3 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal [&_.name]:text-teal';
+  'flex cursor-pointer items-center justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-2 rounded-control border-2 border-teal bg-raised px-4 py-3 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal [&_.name]:text-teal';
 const NAME = 'name truncate text-lg font-semibold';
 const SUB = 'truncate text-[13px] text-muted';
-const META = 'text-xs whitespace-nowrap text-muted';
+const META = 'text-xs whitespace-nowrap text-muted max-md:whitespace-normal max-md:wrap-anywhere';
 const EMPTY = 'text-base text-muted';
 
 type Filter = GameStatus | 'all';
@@ -116,7 +116,7 @@ export function AdminGameList({ loading, selectedId, onSelect }: AdminGameListPr
 
   return (
     <>
-      <h2 className="mt-0 text-3xl">Games</h2>
+      <h2 className="mt-0 text-[22px]">Games</h2>
       <hr className="star-well mt-3 mb-7" />
       <div className={TRACK} role="group" aria-label="Show games">
         {filters.map(({ value, label, count }) => (
@@ -192,7 +192,7 @@ export function AdminGameList({ loading, selectedId, onSelect }: AdminGameListPr
                         {game.boardName} · <UserName userId={game.userId} name={game.author} />
                       </div>
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <div className="flex shrink-0 flex-col items-end gap-1.5 max-md:items-start max-md:text-left">
                       <StatusPill status={status} />
                       <div className={META}>{metaOf(game, status, seats.length, here)}</div>
                     </div>

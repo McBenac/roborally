@@ -48,7 +48,7 @@ const PRESENCE: Record<Presence | 'gone', string> = {
   gone: `${PILL} border border-line text-muted`,
 };
 const INPUT =
-  'block h-10 w-full rounded-control border border-white/16 bg-raised px-3 text-sm text-white placeholder:text-muted focus:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
+  'block h-10 w-full rounded-control border border-white/16 bg-raised px-3 text-sm text-white placeholder:text-muted focus:border-teal max-md:text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const PRIMARY =
   'mt-4 inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-control border-0 bg-brand px-4 text-sm font-semibold text-white hover:bg-[color-mix(in_srgb,var(--color-brand)_88%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal';
 const CHAT_LINES = 5;
@@ -141,7 +141,7 @@ export function AdminGameDetail({ game, onDeleted }: AdminGameDetailProps) {
   return (
     <div className="text-left">
       <h2 className="mt-0 mb-0 text-center">
-        <span className="block truncate text-2xl">{game.name}</span>
+        <span className="block truncate text-lg">{game.name}</span>
         <span className={KIND}>Game</span>
       </h2>
       <hr className="star-well mt-3 mb-2" />

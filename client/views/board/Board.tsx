@@ -320,11 +320,9 @@ function Laser({ index, x, y, direction, shotDistance, tileSize }: LaserProps) {
 
 /**
  * Whether a robot's beams are drawn. `shots` is what the server writes as each robot
- * fires, and it flips the play phase to CHECKPOINTS before it starts firing — so on the
- * first turn a robot reaches this phase with no shots at all, and on later turns with the
- * previous round's. A robot without them has not fired yet and draws nothing; the
- * template drew it anyway and its animation threw on a NaN duration, which Tracker
- * swallowed and React would not.
+ * fires, and it flips the play phase to CHECKPOINTS once every robot has fired. A robot
+ * without them has never fired and draws nothing; the template drew it anyway and its
+ * animation threw on a NaN duration, which Tracker swallowed and React would not.
  */
 function firesThisRound(player: Player): player is Player & { shots: Shot[] } {
   return !player.isPoweredDown() && !player.needsRespawn && Array.isArray(player.shots);

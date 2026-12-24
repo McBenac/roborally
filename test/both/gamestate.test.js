@@ -817,6 +817,40 @@ describe('checkIfWeHaveAWinner (via CHECKPOINTS)', () => {
 });
 
 // Every write in the chain is a claim on the game's `step`; these pin what that buys.
+describe('nextPlayPhaseAsync: LASERS', () => {
+  // The board draws each robot's shots in CHECKPOINTS, as absolute directions from where the
+  // robot stands. A robot that turned this register still holds the last register's shots
+  // until it fires, and drawn then they point the old way from the new square.
+  it("turns the phase to CHECKPOINTS only after every robot's new shots are written", async () => {
+    stubBoard();
+    const game = await insertGame({
+      playPhase: GameState.PLAY_PHASE.LASERS,
+      playPhaseCount: 2,
+    });
+    const player = await insertPlayer(game._id, {
+      position: { x: 2, y: 2 },
+      direction: GameLogic.RIGHT,
+      shots: [{ direction: GameLogic.UP, distance: 2 }],
+    });
+    const shotsAtCheckpoints = [];
+    const update = Games.updateAsync.bind(Games);
+    vi.spyOn(Games, 'updateAsync').mockImplementation(async (selector, modifier, ...rest) => {
+      const written = await update(selector, modifier, ...rest);
+      if (written && modifier.$set?.playPhase === GameState.PLAY_PHASE.CHECKPOINTS) {
+        shotsAtCheckpoints.push((await Players.findOneAsync(player._id)).shots);
+      }
+      return written;
+    });
+    guardRecursion('nextPlayPhaseAsync');
+
+    const p = GameState.nextPlayPhaseAsync(game._id);
+    await vi.runAllTimersAsync();
+    await p;
+
+    expect(shotsAtCheckpoints).toEqual([[{ direction: GameLogic.RIGHT, distance: 3 }]]);
+  });
+});
+
 describe('claims: one driver per game', () => {
   async function drive(fn) {
     const p = fn();
@@ -1068,8 +1102,8 @@ describe('resumeAsync', () => {
     expect(reference.players.map((p) => p.damage)).toEqual([1, 2]);
 
     // Same seed, but the process dies as register 3's lasers fire: registers 1-2 have run
-    // in full, register 3's moves have landed, and the game document already says
-    // CHECKPOINTS (it is written before the lasers).
+    // in full, register 3's moves have landed, and the game document still says LASERS
+    // (CHECKPOINTS is written after them).
     resetFakeCollections();
     vi.restoreAllMocks();
     game = await seedFacingRobots();
@@ -1085,7 +1119,7 @@ describe('resumeAsync', () => {
     lasers.mockRestore();
     const frozen = await Games.findOneAsync(game._id);
     expect(frozen.playPhaseCount).toBe(3);
-    expect(frozen.playPhase).toBe(GameState.PLAY_PHASE.CHECKPOINTS);
+    expect(frozen.playPhase).toBe(GameState.PLAY_PHASE.LASERS);
 
     await drive(() => GameState.resumeAsync(game._id));
 

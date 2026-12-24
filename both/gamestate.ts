@@ -700,9 +700,12 @@ async function playMoveBoard(game: Game) {
 
 async function playLasers(game: Game) {
   const players = await game.playersOnBoardAsync();
-  if (!(await game.setPlayPhaseAsync(GameState.PLAY_PHASE.CHECKPOINTS))) return;
+  // The claim leaves the phase alone. The board draws the shots in CHECKPOINTS, from where
+  // each robot stands, so the phase turns only once every robot has written this register's
+  // shots: before that a robot that turned still holds the last ones, pointing the old way.
+  if (!(await game.advanceAsync())) return;
   await GameLogic.executeLasers(players);
-  await game.nextPlayPhaseAsync();
+  await game.nextPlayPhaseAsync(GameState.PLAY_PHASE.CHECKPOINTS);
 }
 
 async function playCheckpoints(game: Game) {

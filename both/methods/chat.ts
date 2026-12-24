@@ -19,11 +19,10 @@ export function chatClosesAt(game: Pick<GameDoc, 'gamePhase' | 'stopped'>) {
   return (game.stopped ?? 0) + CHAT_GRACE_MS;
 }
 
-// Why a message cannot go into this game's chat now, or null when it can. A game removed while
-// the message was on its way, or an id made up: the row would belong to nothing, and nothing
-// would ever remove it.
+// Why a message cannot go into this game's chat now, or null when it can.
 function chatRefusal(game: Pick<GameDoc, 'gamePhase' | 'stopped'> | undefined) {
-  if (!game) return new Meteor.Error(404, 'Game id not found!');
+  // Nothing would ever remove a message left for a game that is gone.
+  if (!game) return new Meteor.Error(404, 'This game no longer exists.');
   const closesAt = chatClosesAt(game);
   if (closesAt !== undefined && Date.now() >= closesAt) {
     return new Meteor.Error(403, 'The chat for this game is closed.');

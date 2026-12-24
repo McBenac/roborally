@@ -18,6 +18,7 @@ import {
   getUsername,
   isAllowedEmail,
 } from '../both/permissions.ts';
+import { limitPasswordGuesses, type LoginAttempt } from './limits.ts';
 
 // accounts-base's `setupUsersCollection` installs an allow rule that lets a logged-in
 // client update the `profile` field of its own document. Nothing in this app writes to
@@ -47,8 +48,13 @@ Meteor.startup(async () => {
     // The allowlist decides who may sign up. An admin adding a user has already decided.
     if (adminCreatingUser.get()) return true;
 
+    // createUser accepts a username alone. Such an account would walk past the allowlist,
+    // so a sign-up must bring an address. The sign-up form always sends it.
     const email = user.emails?.[0]?.address;
-    if (!email || isAllowedEmail(email)) return true;
+    if (!email) {
+      throw new Meteor.Error(403, 'An email address is required to register.');
+    }
+    if (isAllowedEmail(email)) return true;
     throw new Meteor.Error(403, "Email isn't allowed to register on this server.");
   });
 
@@ -60,7 +66,8 @@ Meteor.startup(async () => {
     return true;
   });
 
-  Accounts.validateLoginAttempt((attempt: { allowed: boolean; user?: Meteor.User }) => {
+  Accounts.validateLoginAttempt((attempt: LoginAttempt) => {
+    limitPasswordGuesses(attempt);
     if (!attempt.allowed) {
       return false;
     }
@@ -69,7 +76,8 @@ Meteor.startup(async () => {
       // An allowed attempt always carries the user it authenticated; only a rejected one
       // can be without, and those returned above.
       const user = attempt.user!;
-      if (user.emails && !user.emails.some((email) => email.verified)) {
+      // No address at all is refused too: such an account never passed the allowlist.
+      if (!user.emails?.some((email) => email.verified)) {
         throw new Meteor.Error(
           'email-not-verified',
           'You must verify your email address before logging in. Please check your inbox.'

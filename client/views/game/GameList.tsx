@@ -20,7 +20,7 @@ const ACTIVE = { winner: null, started: true } as unknown as Mongo.Selector<Game
 // The whole row is the link, so hovering or clicking anywhere on it is hovering or clicking
 // the name: the row lifts and the title turns teal together.
 const ROW =
-  'flex items-baseline justify-between gap-4 rounded-control bg-raised px-4 py-3 text-white hover:bg-raised-hover hover:text-teal';
+  'flex items-baseline justify-between gap-4 max-md:flex-col max-md:gap-1 max-md:text-left max-md:wrap-anywhere rounded-control bg-raised px-4 py-3 text-white hover:bg-raised-hover hover:text-teal';
 const TITLE = 'text-lg font-semibold';
 const META = 'text-sm text-muted';
 const EMPTY = 'text-base text-muted';
@@ -66,7 +66,7 @@ export function GameList() {
   return (
     <>
       <div>
-        <h2 className="mt-0 text-3xl">Open games</h2>
+        <h2 className="mt-0 text-[22px]">Open games</h2>
         <hr className="star-well mt-3 mb-7" />
         {openGames.length > 0 ? (
           <GameRows
@@ -79,11 +79,11 @@ export function GameList() {
             )}
           />
         ) : (
-          !loading && <p className={EMPTY}>No open games at the moment, create one at the right.</p>
+          !loading && <p className={EMPTY}>No open games at the moment, create one.</p>
         )}
       </div>
       <div className="mt-10">
-        <h3 className="mt-0 text-2xl">Active games</h3>
+        <h3 className="mt-0 text-lg">Active games</h3>
         <hr className="star-well mt-3 mb-7" />
         {activeGames.length > 0 ? (
           <GameRows
@@ -100,7 +100,7 @@ export function GameList() {
         )}
       </div>
       <div className="mt-10">
-        <h3 className="mt-0 text-2xl">Finished games</h3>
+        <h3 className="mt-0 text-lg">Finished games</h3>
         <hr className="star-well mt-3 mb-7" />
         <GameRows
           games={endedGames}

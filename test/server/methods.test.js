@@ -2673,6 +2673,42 @@ describe('join requests', () => {
         expect(await messages(game._id)).toEqual(['olga approved gus — joins at the next deal']);
       });
 
+      // The same failed hand in olga's game alone: nobody played beside her, so the game stays
+      // unranked, and the clock is the one she had before the guest came.
+      it.each([
+        ['an untimed game', {}],
+        [
+          'a timed round',
+          {
+            timedRounds: true,
+            roundSeconds: 60,
+            timer: 1,
+            timerStartedAt: new Date(Date.now() - 40_000),
+          },
+        ],
+      ])(
+        'leaves the ranking and the clock of %s as they were when the hand fails after the claim',
+        async (_case, fields) => {
+          vi.useFakeTimers();
+          try {
+            const game = await programming({ ranked: false, ...fields });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            vi.spyOn(CardLogic, 'dealCardsAsync').mockRejectedValueOnce(new Error('boom'));
+
+            await answer(game._id, 'gus', true);
+
+            expect(await seatOf(game._id)).toBeUndefined();
+            expect(await Games.findOneAsync(game._id)).toMatchObject({
+              ranked: false,
+              timer: game.timer,
+              timerStartedAt: game.timerStartedAt,
+            });
+          } finally {
+            vi.useRealTimers();
+          }
+        }
+      );
+
       it('never seats the same robot twice for two approvals at the same instant', async () => {
         const game = await programming();
         // The other tab's guest took robot 1 between this seat's read and its claim.

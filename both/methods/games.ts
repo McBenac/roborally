@@ -11,7 +11,7 @@ import type { Doc } from '../schemas/infer.ts';
 import { checkArgsWith, schemas } from '../schemas/methods.ts';
 import { freeSeats, openSeats, seatLimit } from '../seats.ts';
 import { Cards } from '../../collections/cards.ts';
-import { Chat } from '../../collections/chat.ts';
+import { Chat, nextSubmitted } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { Games, type Game } from '../../collections/games.ts';
 import {
@@ -229,7 +229,7 @@ export const createGame = createMethod({
     await Chat.insertAsync({
       gameId,
       message: 'Game created',
-      submitted: new Date().getTime(),
+      submitted: nextSubmitted(),
     });
     await joinGameAsync(gameId, user);
 

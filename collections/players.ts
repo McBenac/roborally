@@ -7,7 +7,7 @@ import type { Doc } from '../both/schemas/infer.ts';
 import { shuffle } from '../both/shuffle.ts';
 import { Tile } from '../both/tile.ts';
 import { Cards, type CardDoc } from './cards.ts';
-import { Chat } from './chat.ts';
+import { Chat, nextSubmitted } from './chat.ts';
 import { Decks } from './deck.ts';
 import { Games, type Game } from './games.ts';
 
@@ -154,7 +154,7 @@ export class Player {
     await Chat.insertAsync({
       gameId: this.gameId,
       message: msg,
-      submitted: new Date().getTime(),
+      submitted: nextSubmitted(),
     });
     if (debug_info !== undefined) msg += ` ${debug_info}`;
     console.log(msg);

@@ -5,7 +5,7 @@ import { GameState } from '../gamestate.ts';
 import { getUsername } from '../permissions.ts';
 import type { Doc } from '../schemas/infer.ts';
 import { checkArgsWith, schemas } from '../schemas/methods.ts';
-import { Chat } from '../../collections/chat.ts';
+import { Chat, nextSubmitted } from '../../collections/chat.ts';
 import { Games } from '../../collections/games.ts';
 import type { GameDoc } from '../../collections/games.ts';
 
@@ -53,7 +53,7 @@ export const addMessage = createMethod({
       gameId,
       userId: user._id,
       author: getUsername(user),
-      submitted: new Date().getTime(),
+      submitted: nextSubmitted(),
     });
   },
 });

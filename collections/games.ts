@@ -8,7 +8,7 @@ import { GameState } from '../both/gamestate.ts';
 import type { Doc, UpdateModifier } from '../both/schemas/infer.ts';
 import { shuffle } from '../both/shuffle.ts';
 import { Cards, type CardDoc } from './cards.ts';
-import { Chat } from './chat.ts';
+import { Chat, nextSubmitted } from './chat.ts';
 import { Decks, newDeck, type DeckDoc } from './deck.ts';
 import { JoinRequests } from './joinRequests.ts';
 import { IN_GAME, Players, type Player, type PlayerDoc } from './players.ts';
@@ -110,7 +110,7 @@ export class Game {
     const id = await Chat.insertAsync({
       gameId: this._id,
       message: msg,
-      submitted: new Date().getTime(),
+      submitted: nextSubmitted(),
     });
     if (debug_info != null) {
       msg += ` ${debug_info}`;

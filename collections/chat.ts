@@ -26,6 +26,15 @@ export type ChatDoc = Doc<typeof schema>;
 // the `schema` option is accepted and silently ignored — no validation, no warning.
 export const Chat = new Mongo.Collection<ChatDoc>('chat', { schema });
 
+// The `submitted` time for a new line: now, or one millisecond past the last line this server
+// wrote if that is later. Lines a method writes one after another then never share a time, so
+// the panel, which sorts on it, shows them in the order they were written.
+let lastSubmitted = 0;
+export function nextSubmitted() {
+  lastSubmitted = Math.max(Date.now(), lastSubmitted + 1);
+  return lastSubmitted;
+}
+
 Chat.allow({
   insert(_userId, _doc) {
     return false;

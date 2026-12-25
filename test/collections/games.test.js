@@ -298,3 +298,20 @@ describe('removeWithChildrenAsync', () => {
     expect(await Games.findOneAsync(other._id)).toBeDefined();
   });
 });
+
+// The panel sorts on `submitted`, so lines written one after another in one millisecond must
+// still come out in the order they were written.
+describe('chatAsync', () => {
+  it('gives lines written in the same millisecond rising times, in the order written', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2030, 0, 1));
+    const game = await Games.findOneAsync((await insertGame())._id);
+
+    await game.chatAsync('first');
+    await game.chatAsync('second');
+    await game.chatAsync('third');
+
+    const lines = await Chat.find({ gameId: game._id }, { sort: { submitted: 1 } }).fetchAsync();
+    expect(lines.map((line) => line.message)).toEqual(['first', 'second', 'third']);
+    expect(new Set(lines.map((line) => line.submitted)).size).toBe(3);
+  });
+});

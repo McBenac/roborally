@@ -132,9 +132,12 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
     });
   } catch (error) {
     // The unique index of server/indexes.ts: a join for the same account, beside this one,
-    // has the seat already, and writes its chat line.
-    if (isDuplicateKey(error)) return;
-    throw error;
+    // wrote the seat. Seated already, this join is done; while that join still checks the
+    // game it may yet give the seat back, so this one does not answer for it.
+    if (!isDuplicateKey(error)) throw error;
+    const seat = await Players.findOneAsync({ gameId, userId });
+    if (seat && !seat.joining) return;
+    throw new Meteor.Error(409, 'You are already joining this game.');
   }
   await writeCardsRowAsync(gameId, playerId, userId);
   const chatId = await game.chatAsync(joinedLine(author), gameId);
@@ -156,9 +159,10 @@ async function checkSeatAsync(game: Game, playerId: string, chatId: string, star
   }
   if (!refusal) {
     // The start reads `joining` seats too, so a start that claims the game from here on finds
-    // this one and places it.
-    await Players.updateAsync(playerId, { $unset: { joining: 1 } });
-    return;
+    // this one and places it. No row to clear is a seat something removed since the read
+    // above; the join takes the rest of its rows back and says so.
+    if (await Players.updateAsync(playerId, { $unset: { joining: 1 } })) return;
+    refusal = new Meteor.Error(409, 'You no longer have a seat in this game.');
   }
   // A start that claimed the game after the checks above may still have read this seat: it
   // gives the robot a start point, and then the seat is in the game (the start clears

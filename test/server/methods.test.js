@@ -523,6 +523,18 @@ describe('leaveGame', () => {
     expect(await Highscores.find().countAsync()).toBe(0);
   });
 
+  it('removes a started game when the last player leaves beside a seat a cut-off join left', async () => {
+    const user = await loginAs();
+    const game = await insertGame();
+    await insertPlayer(game._id, { userId: user._id, name: 'ben' });
+    await insertPlayer(game._id, { userId: 'cut', name: 'cut', joining: true });
+
+    await call('leaveGame', { gameId: game._id });
+
+    expect(await Games.findOneAsync(game._id)).toBeUndefined();
+    expect(await Players.find({ gameId: game._id }).countAsync()).toBe(0);
+  });
+
   it('removes a started game with its rows when the last player leaves', async () => {
     const user = await loginAs();
     const game = await insertGame();

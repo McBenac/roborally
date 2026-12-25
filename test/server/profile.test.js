@@ -225,6 +225,25 @@ describe('updateProfile — the email', () => {
     expect((await stored('ben')).profile.name).toBe('ben');
     expect((await stored('ben')).emails[0].address).toBe('ben@example.com');
   });
+
+  // The old name is free from the rename on; an account that takes it before the address
+  // fails keeps it, and ben keeps the new one, so no two accounts share a name.
+  it('keeps the new name when another account took the old one before the address failed', async () => {
+    vi.spyOn(Accounts, 'replaceEmailAsync').mockImplementationOnce(async () => {
+      await Meteor.users.insertAsync({
+        _id: 'other',
+        profile: { name: 'ben' },
+        emails: [{ address: 'other@example.com', verified: true }],
+      });
+      throw new Meteor.Error(403, 'Email already exists.');
+    });
+
+    await expect(
+      update({ name: 'Benjamin', email: 'benjamin@example.com', password: 'secret1' })
+    ).rejects.toMatchObject({ error: 403 });
+    expect((await stored('ben')).profile.name).toBe('Benjamin');
+    expect((await stored('other')).profile.name).toBe('ben');
+  });
 });
 
 describe('updateProfile — an admin', () => {

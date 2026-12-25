@@ -206,6 +206,18 @@ describe('updateProfile — the email', () => {
     expect((await stored('ben')).emails[0].address).toBe('ben@example.com');
   });
 
+  // The refusal is not tied to VERIFY_EMAILS: an unverified listed address would not make
+  // an admin with it on, but taking one stays a way to block its owner from signing up.
+  it('leaves a player unable to take a listed address while VERIFY_EMAILS is on', async () => {
+    await configure({ ADMIN_EMAILS: ['boss@example.com'], VERIFY_EMAILS: true });
+
+    await expect(update({ email: 'Boss@example.com', password: 'secret1' })).rejects.toMatchObject({
+      error: 403,
+      reason: "That email isn't allowed on this server.",
+    });
+    expect((await stored('ben')).emails[0].address).toBe('ben@example.com');
+  });
+
   it('writes neither field when the email is refused', async () => {
     await expect(
       update({ name: 'Benjamin', email: 'benjamin@example.com', password: 'guess' })

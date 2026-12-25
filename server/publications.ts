@@ -56,7 +56,9 @@ const CHAT_LINES_SENT = 100;
 // at the hundredth newest `submitted`, read once at subscribe, rather than after skipping all
 // but a hundred rows: Mongo does not promise that an unsorted read comes back in the order
 // the rows were written. Not a sorted `limit` either, which would drop the oldest line as
-// each new one arrives and leave the count the panel scrolls on standing still.
+// each new one arrives and leave the count the panel scrolls on standing still. Every line
+// that shares the hundredth newest `submitted` is in, so a burst in one millisecond can make
+// the window a few lines longer; none of them is ever cut in half.
 Meteor.publish('chat', async function (gameId: string) {
   checkArgs({ gameId }, gameIdOnly);
   if (!this.userId) return this.ready();

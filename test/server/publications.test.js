@@ -232,6 +232,22 @@ describe('chat', () => {
     );
   });
 
+  it('publishes every message that shares the oldest time in the window', async () => {
+    for (let i = 0; i < 99; i++) {
+      await Chat.insertAsync({ gameId: 'g1', message: `m${i}`, submitted: 100 + i });
+    }
+    for (let i = 0; i < 3; i++) {
+      await Chat.insertAsync({ gameId: 'g1', message: `tie${i}`, submitted: 50 });
+    }
+    await Chat.insertAsync({ gameId: 'g1', message: 'older', submitted: 10 });
+
+    const chat = (await runPublication('chat', {}, 'g1')).fetch();
+
+    expect(chat).toHaveLength(102);
+    expect(chat.filter((c) => c.submitted === 50)).toHaveLength(3);
+    expect(chat.some((c) => c.message === 'older')).toBe(false);
+  });
+
   it('publishes everything when the game has fewer than a hundred messages', async () => {
     for (let i = 0; i < 3; i++) {
       await Chat.insertAsync({ gameId: 'g1', message: `m${i}`, submitted: i });

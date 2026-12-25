@@ -92,6 +92,16 @@ describe('ChatPanel', () => {
     expect(container.querySelector('.messages')).toHaveTextContent(/first.*second.*third/);
   });
 
+  it('shows lines from the same millisecond in one order, whatever order they arrived in', async () => {
+    await Chat.insertAsync({ _id: 'c', gameId: 'global', message: 'gamma', submitted: 5 });
+    await Chat.insertAsync({ _id: 'a', gameId: 'global', message: 'alpha', submitted: 5 });
+    await Chat.insertAsync({ _id: 'b', gameId: 'global', message: 'beta', submitted: 5 });
+
+    const { container } = renderAt(<ChatPanel />);
+
+    expect(container.querySelector('.messages')).toHaveTextContent(/alpha.*beta.*gamma/);
+  });
+
   it('shows the name in white and the message muted', async () => {
     await Chat.insertAsync({ gameId: 'global', message: 'hello', submitted: 1, author: 'ann' });
 

@@ -167,9 +167,11 @@ async function checkSeatAsync(game: Game, playerId: string, chatId: string, star
   // A start that claimed the game after the checks above may still have read this seat: it
   // gives the robot a start point, and then the seat is in the game (the start clears
   // `joining` as it places it). The removal waits on that, so the two cannot cross; a start
-  // that finds the seat gone reads the seats again (`placeRobotsAsync`).
+  // that finds the seat gone reads the seats again (`placeRobotsAsync`). A second join for the
+  // same account may also have let the seat in already (it clears `joining` too) and answered
+  // for it; then the seat is not this join's to take back, and this join answers as seated.
   const removed = await Players.removeAsync(
-    now ? { _id: playerId, start: { $exists: false } } : playerId
+    now ? { _id: playerId, start: { $exists: false }, joining: true } : playerId
   );
   if (!removed && (await Players.findOneAsync(playerId))) return;
   await Cards.removeAsync({ playerId });

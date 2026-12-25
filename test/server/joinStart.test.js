@@ -298,6 +298,48 @@ describe('two joins for the same account, the second while the first writes its 
     const player = await Players.findOneAsync({ gameId, userId: user._id });
     expect(await Cards.find({ playerId: player._id }).countAsync()).toBe(1);
   });
+
+  // The second join lets the seat in and answers true; the owner's start claims the game
+  // before it places the robots and before the first join checks. The first join then finds
+  // the game started, but the seat is no longer its to take back.
+  it('keep the seat the second one let in when a start comes before the first one checks', async () => {
+    await ensureIndexesAsync();
+    const owner = await loginAs();
+    const gameId = await call('createGame', { name: 'twice' });
+    const user = await loginAs();
+    let release;
+    const placing = new Promise((resolve) => (release = resolve));
+    let placingStarted;
+    const started = new Promise((resolve) => (placingStarted = resolve));
+    const save = Player.prototype.saveAsync;
+    vi.spyOn(Player.prototype, 'saveAsync').mockImplementation(async function () {
+      placingStarted();
+      await placing;
+      return save.call(this);
+    });
+    const insert = Players.insertAsync.bind(Players);
+    let second;
+    let start;
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      const id = await insert(doc);
+      second = await joinGameAsync(gameId, user);
+      await loginAs(owner._id);
+      start = call('startGame', { gameId });
+      await started;
+      return id;
+    });
+
+    const first = await joinGameAsync(gameId, user);
+    release();
+    await start;
+
+    expect(second).toBe(true);
+    expect(first).toBe(true);
+    const seat = await Players.findOneAsync({ gameId, userId: user._id });
+    expect(seat).toBeDefined();
+    expect(seat.start).toBeDefined();
+    expect((await Games.findOneAsync(gameId)).started).toBe(true);
+  });
 });
 
 describe('a join cut off between its two rows', () => {

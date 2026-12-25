@@ -150,18 +150,14 @@ export const updateProfile = createMethod({
     // The name before the address: a rename can still be taken back below, and nothing has
     // been written yet that would then have to be undone with it.
     const renamed = newName !== user.profile?.name;
-    // Puts the old name back, unless something has renamed the account again since, or
-    // another account has taken the old name while this one went by the new: that one keeps
-    // it, and this account keeps the new name, which passed its own check.
-    const restoreName = async () => {
-      if (await nameTakenAsync(getUsername(user), user._id)) return;
-      await Meteor.users.updateAsync(
+    // Puts the old name back, unless something has renamed the account again since.
+    const restoreName = () =>
+      Meteor.users.updateAsync(
         { _id: user._id, 'profile.name': newName },
         user.profile?.name === undefined
           ? { $unset: { 'profile.name': '' } }
           : { $set: { 'profile.name': user.profile.name } }
       );
-    };
     if (renamed) {
       await Meteor.users.updateAsync(user._id, { $set: { 'profile.name': newName } });
       // checkNameAsync read the other names before this write, so another account renamed to
@@ -179,7 +175,13 @@ export const updateProfile = createMethod({
         // `oldAddress` was checked above; the narrowing does not reach this second block.
         await Accounts.replaceEmailAsync(user._id, oldAddress!, newAddress, false);
       } catch (error) {
-        if (renamed) await restoreName();
+        // The new name passed its check after it was written. Another account may have taken
+        // the old one since: then that one keeps it, and this account keeps the new name, with
+        // the ranking rebuilt for it as below.
+        if (renamed) {
+          if (await nameTakenAsync(getUsername(user), user._id)) await buildHighscoresAsync();
+          else await restoreName();
+        }
         throw error;
       }
     }

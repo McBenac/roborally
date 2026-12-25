@@ -118,7 +118,7 @@ describe('isAdminUser', () => {
   });
 });
 
-// With VERIFY_EMAILS off nothing proves that whoever signs up with a listed address owns it,
+// With VERIFY_EMAILS off nothing proves that whoever holds a listed address owns it,
 // so only the accounts that held one when the server started are admins.
 describe('admin rights while VERIFY_EMAILS is off', () => {
   const ben = () => Meteor.users.findOneAsync('ben');
@@ -132,7 +132,7 @@ describe('admin rights while VERIFY_EMAILS is off', () => {
     expect(isAdminUser(await ben())).toBe(true);
   });
 
-  it('wait for the next restart for an account that registers a listed address later', async () => {
+  it('wait for the next restart for an account an admin adds with a listed address', async () => {
     await configure({ ADMIN_EMAILS: ['ben@example.com'] });
     await insertBen();
 

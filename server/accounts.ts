@@ -55,7 +55,12 @@ Meteor.startup(async () => {
     if (!email) {
       throw new Meteor.Error(403, 'An email address is required to register.');
     }
-    if (isAllowedEmail(email)) return true;
+    // With VERIFY_EMAILS off nothing proves that whoever registers a listed address owns it,
+    // and holding it is what makes an admin. The owner signs up before listing it, or an
+    // admin adds the account. The refusal reads like the allowlist's, so it names no admin.
+    const claimsAdmin =
+      !Accounts._options.sendVerificationEmail && adminEmails().includes(email.toLowerCase());
+    if (isAllowedEmail(email) && !claimsAdmin) return true;
     throw new Meteor.Error(403, "Email isn't allowed to register on this server.");
   });
 
@@ -121,7 +126,7 @@ Meteor.startup(async () => {
       );
     } else {
       console.warn(
-        `ADMIN_EMAILS lists ${address}, which has no account yet. An account registered with it becomes an admin at the next restart.`
+        `ADMIN_EMAILS lists ${address}, which has no account yet. Sign-ups with it are refused while VERIFY_EMAILS is off: sign up before listing it, or add the account from the admin screens and restart.`
       );
     }
   }

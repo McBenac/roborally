@@ -84,10 +84,10 @@ export function setAdminsAtStartup(userIds: Iterable<string>) {
 
 // Admin rights follow an address in `ADMIN_EMAILS`: any address on the user that is listed.
 // With VERIFY_EMAILS on it must also be verified — the same trust the login gate in
-// server/accounts.ts asks for. With it off, nothing proves that whoever registers a listed
-// address owns it, so the account must also have held a listed address when the server
-// started; one registered later gets the rights at the next restart, as a change to
-// ADMIN_EMAILS itself does.
+// server/accounts.ts asks for. With it off, nothing proves that whoever holds a listed
+// address owns it: sign-up refuses one (server/accounts.ts), and the account must also have
+// held it when the server started, so one an admin adds gets the rights at the next restart,
+// as a change to ADMIN_EMAILS itself does.
 export function isAdminUser(user: Meteor.User | null | undefined) {
   const admins = adminEmails();
   if (!user || admins.length === 0) return false;

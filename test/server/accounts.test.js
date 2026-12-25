@@ -102,6 +102,33 @@ describe('validateNewUser — registration allowlist', () => {
     );
   });
 
+  // Holding a listed address makes an admin, and with VERIFY_EMAILS off nothing proves the
+  // address is theirs. The refusal is the allowlist's, so it names no admin.
+  it('refuses a listed admin address while VERIFY_EMAILS is off, whatever its case', async () => {
+    const { newUser } = await configure({
+      ALLOWED_DOMAINS: ['example.com'],
+      ADMIN_EMAILS: ['boss@example.com'],
+    });
+
+    expect(() => newUser(withEmail('Boss@Example.com'))).toThrow(
+      "Email isn't allowed to register on this server."
+    );
+    expect(newUser(withEmail('player@example.com'))).toBe(true);
+    expect(adminCreatingUser.withValue(true, () => newUser(withEmail('boss@example.com')))).toBe(
+      true
+    );
+  });
+
+  it('lets a listed admin address sign up while VERIFY_EMAILS is on', async () => {
+    const { newUser } = await configure({
+      ALLOWED_DOMAINS: ['example.com'],
+      ADMIN_EMAILS: ['boss@example.com'],
+      VERIFY_EMAILS: true,
+    });
+
+    expect(newUser(withEmail('boss@example.com'))).toBe(true);
+  });
+
   it('rejects a lookalike domain rather than matching on suffix', async () => {
     const { newUser } = await configure({ ALLOWED_DOMAINS: ['example.com'] });
 

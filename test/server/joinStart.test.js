@@ -5,13 +5,20 @@
 // one move inside another.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../helpers/server.js';
-import { crashAtWrite, loginAs, resetFakeCollections, writeCount } from '../setup.js';
+import {
+  crashAtWrite,
+  loginAs,
+  resetFakeCollections,
+  runPublication,
+  writeCount,
+} from '../setup.js';
 import { joinGameAsync } from '../../both/methods/games.ts';
 import { Cards } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { Games } from '../../collections/games.ts';
-import { Player, Players } from '../../collections/players.ts';
+import { JoinRequests } from '../../collections/joinRequests.ts';
+import { newPlayerDoc, Player, Players } from '../../collections/players.ts';
 import { ensureIndexesAsync } from '../../server/indexes.ts';
 
 const call = (name, ...args) => Meteor.callAsync(name, ...args);
@@ -40,6 +47,7 @@ async function expectEveryRobotPlaced(gameId, count) {
   for (const player of players) {
     expect(player.start).toBeDefined();
     expect(player.robotId).toBeDefined();
+    expect(player.joining).toBeUndefined();
   }
 }
 
@@ -225,6 +233,52 @@ describe('a join under way as the start reads the seats', () => {
   });
 });
 
+describe('the seat of a join that is still checking the game', () => {
+  it('is published once its check found the lobby as it was', async () => {
+    const { gameId } = await lobby();
+
+    const published = (await runPublication('players', {}, gameId)).fetch();
+
+    expect(published).toHaveLength(2);
+    for (const player of published) expect(player.joining).toBeUndefined();
+  });
+
+  it('is out of the published seats and the deal when the start read the seats first', async () => {
+    const { owner, gameId } = await lobby();
+    const late = await loginAs();
+    const insert = Players.insertAsync.bind(Players);
+    let published;
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      await loginAs(owner._id);
+      const start = call('startGame', { gameId });
+      // Past the start's claim and its read of the seats, before the game is marked started.
+      await pause(50);
+      const id = await insert(doc);
+      // The join stops right after its insert while the game starts, the deal runs and the
+      // board is on screen.
+      await start;
+      published = (await runPublication('players', {}, gameId)).fetch();
+      return id;
+    });
+
+    await expect(joinGameAsync(gameId, late)).rejects.toMatchObject({
+      error: 403,
+      reason: 'Game already started.',
+    });
+
+    const game = await Games.findOneAsync(gameId);
+    expect(game.started).toBe(true);
+    await expectEveryRobotPlaced(gameId, 2);
+    // The deal handed out only the two hands that are still there.
+    const hands = (await Cards.find({ gameId }).fetchAsync()).map((c) => c.handCards);
+    expect(hands).toHaveLength(2);
+    const deck = (await Decks.findOneAsync({ gameId })).cards;
+    expect([...deck, ...hands.flat()]).toHaveLength(game.deckSize);
+    expect(published).toHaveLength(2);
+    for (const player of published) expect(player.start).toBeDefined();
+  });
+});
+
 describe('two joins for the same account, the second while the first writes its rows', () => {
   it('give the seat one cards row', async () => {
     await ensureIndexesAsync();
@@ -263,6 +317,21 @@ describe('a join cut off between its two rows', () => {
 
     const player = await Players.findOneAsync({ gameId, userId: late._id });
     expect(await Cards.find({ playerId: player._id }).countAsync()).toBe(1);
+    expect(player.joining).toBeUndefined();
+  });
+
+  it('gives the seat back on the next try when the game no longer has room for it', async () => {
+    const { gameId } = await lobby();
+    const late = await loginAs();
+    await cutOffJoin(gameId);
+    const lines = await Chat.find({ gameId }).countAsync();
+    await Games.updateAsync(gameId, { $set: { max_player: 2 } });
+
+    await expect(call('joinGame', { gameId })).rejects.toMatchObject({ error: 403 });
+
+    expect(await Players.findOneAsync({ gameId, userId: late._id })).toBeUndefined();
+    expect(await Cards.find({ userId: late._id }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(lines);
   });
 
   it('still gets a hand at the start when nobody tries again, and no card is lost', async () => {
@@ -281,6 +350,30 @@ describe('a join cut off between its two rows', () => {
     const everyCard = [...deck, ...hands.flat()];
     expect(new Set(everyCard).size).toBe(everyCard.length);
     expect(everyCard).toHaveLength(game.deckSize);
+  });
+});
+
+describe('a seated player joining again', () => {
+  it('leaves no cards row and no chat line when the seat goes after the join read it', async () => {
+    const { gameId } = await lobby();
+    const user = await loginAs();
+    await joinGameAsync(gameId, user);
+    const seat = await Players.findOneAsync({ gameId, userId: user._id });
+    const lines = await Chat.find({ gameId }).countAsync();
+    const upsert = Cards.upsertAsync.bind(Cards);
+    // The seat's two rows go, as a leave in another tab takes them, just before the join
+    // writes the cards row.
+    vi.spyOn(Cards, 'upsertAsync').mockImplementationOnce(async (...args) => {
+      await Cards.removeAsync({ playerId: seat._id });
+      await Players.removeAsync(seat._id);
+      return await upsert(...args);
+    });
+
+    await expect(joinGameAsync(gameId, user)).rejects.toMatchObject({ error: 409 });
+
+    expect(await Games.findOneAsync(gameId)).toBeDefined();
+    expect(await Cards.find({ playerId: seat._id }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(lines);
   });
 });
 
@@ -351,6 +444,26 @@ describe('a join beside the removal of the game', () => {
     expect(await Chat.find({ gameId }).countAsync()).toBe(0);
   });
 
+  it('leaves nothing when the game goes after a seated player rejoining read the seat', async () => {
+    const { gameId } = await lobby();
+    const user = await loginAs();
+    await joinGameAsync(gameId, user);
+    const lines = await Chat.find({ gameId }).countAsync();
+    const upsert = Cards.upsertAsync.bind(Cards);
+    // The whole removal, just before the join writes the seat's cards row.
+    vi.spyOn(Cards, 'upsertAsync').mockImplementationOnce(async (...args) => {
+      await (await Games.findOneAsync(gameId)).removeWithChildrenAsync();
+      return await upsert(...args);
+    });
+
+    await expect(joinGameAsync(gameId, user)).rejects.toMatchObject({ error: 404 });
+
+    expect(lines).toBeGreaterThan(0);
+    expect(await Players.find({ gameId }).countAsync()).toBe(0);
+    expect(await Cards.find({ gameId }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(0);
+  });
+
   it('leaves nothing when it runs while the removal is under way', async () => {
     const { gameId } = await lobby();
     const late = await loginAs();
@@ -369,5 +482,76 @@ describe('a join beside the removal of the game', () => {
     expect(await Players.find({ gameId }).countAsync()).toBe(0);
     expect(await Cards.find({ gameId }).countAsync()).toBe(0);
     expect(await Chat.find({ gameId }).countAsync()).toBe(0);
+  });
+});
+
+describe('a seat a cut-off join left in a game that has started since', () => {
+  // A started game of the owner and one player, with room for one more, and the seat of a
+  // join that wrote its rows after the start's claim and was cut off before its last check.
+  async function startedWithCutOffSeat() {
+    const { owner, gameId } = await lobby({ maxPlayers: 3 });
+    await loginAs(owner._id);
+    await call('startGame', { gameId });
+    const cutOff = await loginAs();
+    const game = await Games.findOneAsync(gameId);
+    const playerId = await Players.insertAsync({
+      ...newPlayerDoc(gameId, cutOff._id, 'cut', game.boardName),
+      joining: true,
+    });
+    await Cards.insertAsync({ gameId, playerId, userId: cutOff._id });
+    return { owner, gameId, cutOff, playerId };
+  }
+
+  it('does not keep its account from asking for a seat, and goes with its cards row', async () => {
+    const { gameId, cutOff, playerId } = await startedWithCutOffSeat();
+    await loginAs(cutOff._id);
+
+    await call('requestJoin', { gameId });
+
+    expect(await Players.findOneAsync(playerId)).toBeUndefined();
+    expect(await Cards.find({ playerId }).countAsync()).toBe(0);
+    expect(await JoinRequests.find({ gameId, userId: cutOff._id }).countAsync()).toBe(1);
+  });
+
+  it('does not count as a taken seat for another guest', async () => {
+    const { gameId } = await startedWithCutOffSeat();
+    const guest = await loginAs();
+
+    await call('requestJoin', { gameId });
+
+    expect(await JoinRequests.find({ gameId, userId: guest._id }).countAsync()).toBe(1);
+    expect(await Players.find({ gameId }).countAsync()).toBe(2);
+  });
+
+  it('does not keep the owner from letting a guest in', async () => {
+    const { owner, gameId } = await startedWithCutOffSeat();
+    const guest = await loginAs();
+    await call('requestJoin', { gameId });
+    // Another cut-off join after the request: the answer reads the seats again.
+    const game = await Games.findOneAsync(gameId);
+    await Players.insertAsync({
+      ...newPlayerDoc(gameId, 'someone', 'late', game.boardName),
+      joining: true,
+    });
+    await loginAs(owner._id);
+
+    await call('answerJoinRequest', {
+      gameId,
+      userId: guest._id,
+      approve: true,
+      stopRequests: false,
+    });
+
+    expect(await Players.find({ gameId, joining: true }).countAsync()).toBe(0);
+  });
+
+  it('leaves a seat the start placed', async () => {
+    const { gameId } = await startedWithCutOffSeat();
+    const placed = await Players.find({ gameId, joining: { $exists: false } }).countAsync();
+    await loginAs();
+
+    await call('requestJoin', { gameId });
+
+    expect(await Players.find({ gameId, joining: { $exists: false } }).countAsync()).toBe(placed);
   });
 });

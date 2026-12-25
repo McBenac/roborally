@@ -648,6 +648,49 @@ describe('checkIfWeHaveAWinner (via CHECKPOINTS)', () => {
     setBuildHighscores(async () => {});
   });
 
+  // A late join cut off right after its insert leaves a seat marked `joining` in a started
+  // game: no start point, no hand, all its lives. It is in no game, so it neither keeps the
+  // last real robot from winning nor wins once the real ones are all out.
+  it.each([
+    ['names the one real robot still alive the winner', 3, 'alive'],
+    ['ends with no winner when no real robot is alive', 0, 'Nobody'],
+  ])('%s, beside a seat a cut-off join left', async (_case, lives, winner) => {
+    stubBoard();
+    const game = await insertGame({
+      playPhase: GameState.PLAY_PHASE.CHECKPOINTS,
+      playPhaseCount: 1,
+    });
+    await insertPlayer(game._id, {
+      name: 'alive',
+      userId: 'alive',
+      lives,
+      position: { x: 2, y: 2 },
+    });
+    await insertPlayer(game._id, {
+      name: 'out',
+      userId: 'out',
+      lives: 0,
+      position: { x: 3, y: 3 },
+    });
+    await insertPlayer(game._id, {
+      name: 'ghost',
+      userId: 'ghost',
+      joining: true,
+      position: { x: -1, y: -1 },
+    });
+    setBuildHighscores(vi.fn().mockResolvedValue());
+    guardRecursion('nextPlayPhaseAsync');
+
+    const p = GameState.nextPlayPhaseAsync(game._id);
+    await vi.runAllTimersAsync();
+    await p;
+
+    const gameDoc = await Games.findOneAsync(game._id);
+    expect(gameDoc.gamePhase).toBe(GameState.PHASE.ENDED);
+    expect(gameDoc.winner).toBe(winner);
+    setBuildHighscores(async () => {});
+  });
+
   // The single-player test above cannot catch this: the elimination branch needs
   // `players.length > 1` to be reachable at all.
   it('announces a multi-player checkpoint win once, not again as the last robot standing', async () => {
@@ -1355,6 +1398,19 @@ describe('resumeAsync', () => {
       // The kick writes what the lost claim would have: a stale 0 would follow the game
       // into its next program phase, where every client auto-submits on sight of it.
       expect(await Games.findOneAsync(game._id)).toMatchObject({ timer: -1, timerStartedAt: null });
+    });
+
+    // A late join cut off right after its insert leaves a seat marked `joining`: nobody
+    // waits on it.
+    it('PROGRAM with every living player submitted is kicked beside a seat a cut-off join left', async () => {
+      const game = await insertGame({ gamePhase: GameState.PHASE.PROGRAM, timer: 0 });
+      await insertPlayer(game._id, { submitted: true });
+      await insertPlayer(game._id, { joining: true, position: { x: -1, y: -1 } });
+      const d = spyDispatchers();
+
+      await drive(() => GameState.resumeAsync(game._id));
+
+      expect(d.game).toHaveBeenCalledWith(game._id);
     });
 
     it('PROGRAM with someone still programming is untouched, however long it takes', async () => {

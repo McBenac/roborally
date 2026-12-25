@@ -183,6 +183,21 @@ describe('the page', () => {
   });
 });
 
+describe('a seat without a start point', () => {
+  // A join that wrote its seat after the start read the seats gives it back a moment later;
+  // until then the row can reach the browser of a started game.
+  it('is left off the board, and the robots that have one are drawn', async () => {
+    const { game } = await openBoard();
+    await insertPlayer(game._id, { userId: 'late', name: 'late', position: { x: -1, y: -1 } });
+
+    renderAt(<Board />);
+
+    expect(robot()).not.toBeNull();
+    expect(board().querySelectorAll('.robot')).toHaveLength(1);
+    expect(board().querySelectorAll('.marker')).toHaveLength(1);
+  });
+});
+
 describe('tile geometry', () => {
   it('divides the measured width across the columns and pins the board to it', async () => {
     const { game } = await openBoard();

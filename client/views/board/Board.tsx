@@ -394,8 +394,10 @@ export function Board() {
   const game = useTracker(() => (gameId ? Games.findOne(gameId) : undefined), [gameId]);
   const userId = useTracker(() => Meteor.userId());
   // Unfiltered by game on purpose, as the helper this replaces was: the `players`
-  // publication sends one game's seats, so the local collection is that game's.
-  const players = useFind<Player>(() => Players.find()) ?? [];
+  // publication sends one game's seats, so the local collection is that game's. A seat with
+  // no start point is not on the board: every robot in a started game has one, and a seat
+  // without is a join's that is on its way out again.
+  const players = useFind<Player>(() => Players.find({ start: { $exists: true } })) ?? [];
   // Each player's current name, for the robots' alt text and the announce card's label.
   const names = useTracker(
     () => new Map(players.map((player) => [player._id, accountName(player.userId)])),

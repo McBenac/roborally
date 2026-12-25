@@ -20,6 +20,7 @@ import {
   joinRequestId,
 } from '../../collections/joinRequests.ts';
 import {
+  IN_GAME,
   newPlayerDoc,
   Players,
   writeCardsRowAsync,
@@ -58,7 +59,26 @@ export async function joinGameAsync(gameId: string, user: Meteor.User | null) {
     // A join cut off between its two writes left the player row alone. The next try writes
     // the other, or the player would have no hand to be dealt.
     await writeCardsRowAsync(gameId, seated._id, user!._id);
-    await game.chatAsync(joinedLine(author), gameId);
+    const chatId = await game.chatAsync(joinedLine(author), gameId);
+    if (seated.joining) {
+      // Cut off before its last check, the join left the seat out of the game. This try makes
+      // the check a new seat makes, and the refusals a new seat gets up front count too: the
+      // seat was written before this try read the game.
+      await checkSeatAsync(game, seated._id, chatId, game.started || startUnderWay(game));
+      return true;
+    }
+    // The game, or the seat, can have gone since the reads above, before the two writes; the
+    // removal that took them does not come back for what this join wrote after it.
+    let gone = null;
+    if (!(await Games.findOneAsync(gameId))) gone = new Meteor.Error(404, 'Game id not found!');
+    else if (!(await Players.findOneAsync(seated._id))) {
+      gone = new Meteor.Error(409, 'You no longer have a seat in this game.');
+    }
+    if (gone) {
+      await Cards.removeAsync({ playerId: seated._id });
+      await Chat.removeAsync(chatId);
+      throw gone;
+    }
   } else {
     // A seat in a started game goes through a request the owner answers, and the deal, or the
     // approval itself while the players program, gives it a start point and a robotId within
@@ -100,11 +120,16 @@ function startUnderWay(game: Game) {
 // would be dealt in without a start point — a game removed meanwhile is gone, and two joins
 // can each have counted the last seat free. Either way the join takes its rows back. Two joins
 // that land together on the last seat can both go; neither is ever seated past the limit.
+// Until the check, the seat is written `joining`, which keeps it out of the game and out of
+// the browsers: a game the start got going in the meantime must not deal it in or draw it.
 async function takeSeatAsync(game: Game, userId: string, author: string) {
   const { _id: gameId } = game;
   let playerId;
   try {
-    playerId = await Players.insertAsync(newPlayerDoc(gameId, userId, author, game.boardName));
+    playerId = await Players.insertAsync({
+      ...newPlayerDoc(gameId, userId, author, game.boardName),
+      joining: true,
+    });
   } catch (error) {
     // The unique index of server/indexes.ts: a join for the same account, beside this one,
     // has the seat already, and writes its chat line.
@@ -113,20 +138,32 @@ async function takeSeatAsync(game: Game, userId: string, author: string) {
   }
   await writeCardsRowAsync(gameId, playerId, userId);
   const chatId = await game.chatAsync(joinedLine(author), gameId);
+  await checkSeatAsync(game, playerId, chatId, false);
+}
 
+// The check of `takeSeatAsync` above, for a seat whose rows are all written: the seat goes
+// into the game, or the join takes its rows back and throws. `game` is the join's own read of
+// the game, from before the seat was written; `started` is a refusal that read already gave.
+async function checkSeatAsync(game: Game, playerId: string, chatId: string, started: boolean) {
+  const { _id: gameId } = game;
   const now = await Games.findOneAsync(gameId);
   let refusal = null;
   if (!now) refusal = new Meteor.Error(404, 'Game id not found!');
-  else if (now.started || now.step !== game.step) {
+  else if (started || now.started || now.step !== game.step) {
     refusal = new Meteor.Error(403, 'Game already started.');
   } else if ((await Players.find({ gameId }).countAsync()) > now.max_player) {
     refusal = new Meteor.Error(403, 'Game is full.');
   }
-  if (!refusal) return;
+  if (!refusal) {
+    // The start reads `joining` seats too, so a start that claims the game from here on finds
+    // this one and places it.
+    await Players.updateAsync(playerId, { $unset: { joining: 1 } });
+    return;
+  }
   // A start that claimed the game after the checks above may still have read this seat: it
-  // gives the robot a start point, and then the seat is in the game. The removal waits on
-  // that, so the two cannot cross; a start that finds the seat gone reads the seats again
-  // (`placeRobotsAsync`).
+  // gives the robot a start point, and then the seat is in the game (the start clears
+  // `joining` as it places it). The removal waits on that, so the two cannot cross; a start
+  // that finds the seat gone reads the seats again (`placeRobotsAsync`).
   const removed = await Players.removeAsync(
     now ? { _id: playerId, start: { $exists: false } } : playerId
   );
@@ -375,7 +412,8 @@ const HAND_ON_TRIES = 3;
 export async function handOnAsync(game: Game, formerOwnerId: string, livingOnly = false) {
   let from = formerOwnerId;
   for (let tries = 0; tries < HAND_ON_TRIES; tries++) {
-    const players = (await Players.find({ gameId: game._id }).fetchAsync()).filter(
+    // A seat a cut-off join left (`joining`) is in no game and answers nothing.
+    const players = (await Players.find({ gameId: game._id, ...IN_GAME }).fetchAsync()).filter(
       (player) => player.userId !== from
     );
     const living = players.filter((player) => player.lives > 0);
@@ -669,6 +707,8 @@ async function placeSeatsAsync(game: Game) {
     player.direction = start.direction;
     player.robotId = i;
     player.start = start;
+    // A join still checking the game wrote this seat; placed, it is in the game.
+    delete player.joining;
     if (!(await player.saveAsync())) return false;
   }
   return true;
@@ -682,6 +722,19 @@ function requireRunning(game: Game) {
   if (game.gamePhase === GameState.PHASE.ENDED) throw new Meteor.Error(409, 'Game is over.');
   // `game.board()` throws on a board the catalog lost, so this comes before anything reads it.
   if (!BoardBox.hasBoard(game.boardName)) throw new Meteor.Error(409, 'Board not available');
+}
+
+// The seats a join cut off before its last check left in a game that has started since
+// (`joining`, see `takeSeatAsync`). None of them is in the game or will be: the start placed
+// every seat it read and cleared `joining` on it, and a join after the start's claim gives
+// its seat back. Left there, such a seat would count as taken and keep its account from
+// asking for one, so the request and its answer take it away first, with its cards row. A
+// seat with a start point is one the start placed, and stays.
+async function dropCutOffSeatsAsync(gameId: string) {
+  const cutOff = { gameId, joining: true, start: { $exists: false } };
+  for (const { _id } of await Players.find(cutOff, { fields: { _id: 1 } }).fetchAsync()) {
+    if (await Players.removeAsync({ ...cutOff, _id })) await Cards.removeAsync({ playerId: _id });
+  }
 }
 
 // The seat rule of both/seats.ts over the game's rows as they are now.
@@ -713,6 +766,7 @@ export const requestJoin = createMethod({
     const game = await Games.findOneAsync(gameId);
     if (!game) throw new Meteor.Error(404, 'Game id not found!');
     requireRunning(game);
+    await dropCutOffSeatsAsync(gameId);
 
     if (await Players.findOneAsync({ gameId, userId: user._id })) {
       throw new Meteor.Error(403, 'You already have a seat in this game.');
@@ -785,6 +839,7 @@ export const answerJoinRequest = createMethod({
       throw new Meteor.Error(403, 'Only the owner can answer a join request.');
     }
     requireRunning(game);
+    await dropCutOffSeatsAsync(gameId);
     const _id = joinRequestId(gameId, userId);
     const request = await JoinRequests.findOneAsync(_id);
     if (request?.status !== JOIN_REQUEST_STATUS.PENDING) {

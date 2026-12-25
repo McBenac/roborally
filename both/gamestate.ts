@@ -733,7 +733,9 @@ async function checkCheckpoints(player: Player) {
 // Resolves to true when the caller must not go on: the game ended here, or a lost claim
 // showed another driver owns it. A lost claim announces nothing — the winner does.
 async function checkIfWeHaveAWinner(game: Game) {
-  const players = await Players.find({ gameId: game._id }).fetchAsync();
+  // The seats in the game: a seat a cut-off join left behind (`joining`) must not keep the
+  // last robot from winning, nor win itself.
+  const players = await game.playersAsync();
   const board = game.board();
   let ended = false;
   let lastManStanding: Player | false = false;
@@ -1137,12 +1139,7 @@ async function resumeStepFor(game: Game) {
       // Everyone submitted and nobody drove on: the process died in the ~250 ms between
       // the last submit and the PLAY write, or the last submitter's claim lost to another
       // player's concurrent submit. No human is expected to act, so kick it.
-      const programming = await Players.find({
-        gameId: game._id,
-        lives: { $gt: 0 },
-        submitted: false,
-      }).countAsync();
-      if (programming > 0) return null;
+      if ((await owingCountAsync(game._id)) > 0) return null;
       return async () => {
         // What the last submitter's claim would have written. Without it a `timer: 0`
         // left behind by a timeout that found nobody left to submit would follow the game

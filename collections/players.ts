@@ -324,6 +324,20 @@ const schema = {
   ablativeCoat: AnyOf(Number, Null),
   // --- everything below arrives later ---
   //
+  // A lobby seat whose join has not yet checked the game again since writing it
+  // (`takeSeatAsync` in both/methods/games.ts). Such a seat is in no game yet, and a join cut
+  // off before its check can leave one behind in a game that has started since. The reads
+  // that decide the game leave it out (`IN_GAME` below): the `players` publication, and so
+  // the browsers and the board; `Game.playersAsync` and `Game.playerCntAsync`, and so the
+  // deal and the winner check; `activePlayersAsync`, `livingPlayersAsync` and
+  // `playersOnBoardAsync`, and so the turn; `owingCountAsync` and the force-submit in
+  // both/cardlogic.ts, and so who is waited for; and `handOnAsync` in both/methods/games.ts,
+  // and so who owns the game; and the ranking in server/highscores.ts. Seat counts, removals
+  // and the segment snapshot still find it, as does every other plain `Players.find`. The join
+  // clears it, and so does the start that places the seat. A request for a seat in a started
+  // game, and its answer, remove one left there (`dropCutOffSeatsAsync`).
+  joining: Optional(Boolean),
+  //
   // 0..3, set when the game starts and on respawn.
   direction: Optional(Number),
   // A stringified array index — see the `for...in` note in both/methods/games.ts.
@@ -396,6 +410,9 @@ export async function writeCardsRowAsync(gameId: string, playerId: string, userI
     { $setOnInsert: { gameId, userId, chosenCards, handCards } }
   );
 }
+
+// The seats that are in their game: every one but a join's still unchecked seat (`joining`).
+export const IN_GAME = { joining: { $exists: false } } as const;
 
 // `Mongo.Collection` rather than the `Meteor.Collection` alias — see the note in
 // collections/chat.ts for why the alias silently ignores the schema.

@@ -101,6 +101,22 @@ describe('advanceAsync', () => {
 
 // The phase setters the state machine calls are claims too, and the `next*Async(phase)`
 // wrappers must not dispatch a phase whose claim they lost.
+// A late join cut off right after its insert leaves a seat marked `joining` in a started game:
+// no start point, no hand, all its lives. The turn's reads of the players leave it out, or it
+// would be moved, shot and counted among the living.
+describe("the turn's reads of the players", () => {
+  it.each(['livingPlayersAsync', 'activePlayersAsync', 'playersOnBoardAsync'])(
+    '%s leaves out a seat a cut-off join left',
+    async (read) => {
+      const game = await insertGame();
+      const robot = await insertPlayer(game._id, { userId: 'a' });
+      await insertPlayer(game._id, { userId: 'b', joining: true, position: { x: -1, y: -1 } });
+
+      expect((await game[read]()).map((player) => player._id)).toEqual([robot._id]);
+    }
+  );
+});
+
 describe('the phase wrappers', () => {
   it('each setter resolves to its claim result and moves step', async () => {
     const game = await insertGame();

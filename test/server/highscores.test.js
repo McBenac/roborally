@@ -499,6 +499,19 @@ describe('mostPlayed', () => {
     expect(await listOf('mostWon')).toEqual([{ name: 'ann', value: 1, rank: 1 }]);
   });
 
+  // A join cut off before its last check can leave its seat in a ranked game it never
+  // played (`joining` in collections/players.ts).
+  it('does not count a seat a cut-off join left', async () => {
+    const ranked = await Games.insertAsync({ ranked: true });
+    await playedGame(ranked, 'ann');
+    await account('id_cy', 'cy');
+    await Players.insertAsync({ gameId: ranked, userId: 'id_cy', name: 'cy', joining: true });
+
+    await buildHighscores();
+
+    expect(await listOf('mostPlayed')).toEqual([{ name: 'ann', value: 1, rank: 1 }]);
+  });
+
   it('still counts a seat in a game from before the ranked mark', async () => {
     await playedGame(await Games.insertAsync({ started: true }), 'ann');
 

@@ -4,6 +4,7 @@ import { Players, type Player } from '../collections/players.ts';
 import { clockSeconds } from './clock.ts';
 import { GameLogic } from './gamelogic.ts';
 import { GameState } from './gamestate.ts';
+import { IN_GAME } from '../collections/players.ts';
 
 // What a card id means once it is looked up: how far it turns the robot, how far it moves
 // it, and the name the board announces.
@@ -49,9 +50,15 @@ export async function autoSubmitIfTimedOut(gameId: string, expectedStart: Date) 
 
 // How many players still owe an answer this round. "Owes an answer" is cards, or a
 // powered-down robot confirming it is staying down; an eliminated robot never answers, so
-// it is never waited for.
+// it is never waited for, and neither is a seat a cut-off join left (`joining`), which has no
+// hand.
 export async function owingCountAsync(gameId: string) {
-  return await Players.find({ gameId, lives: { $gt: 0 }, submitted: false }).countAsync();
+  return await Players.find({
+    gameId,
+    lives: { $gt: 0 },
+    submitted: false,
+    ...IN_GAME,
+  }).countAsync();
 }
 
 // Called from everywhere the set of players who still owe an answer can change: the deal,
@@ -145,6 +152,7 @@ export async function forceSubmitStragglersAsync(gameId: string, programRound: n
     gameId,
     submitted: false,
     lives: { $gt: 0 },
+    ...IN_GAME,
   }).fetchAsync();
   let marked = 0;
   for (const { _id } of stragglers) {

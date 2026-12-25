@@ -3,7 +3,7 @@ import { isRobotShape } from '../both/robotShapes.ts';
 import { setBuildHighscores } from '../both/gamestate.ts';
 import { Games } from '../collections/games.ts';
 import { Highscores } from '../collections/highscores.ts';
-import { Players } from '../collections/players.ts';
+import { IN_GAME, Players } from '../collections/players.ts';
 
 // How many rows each list shows.
 const LIST_LENGTH = 10;
@@ -40,7 +40,8 @@ export async function buildHighscores() {
   // Only `false` leaves a game's win and seats out: one from before the field counts as it
   // always did.
   const unranked = new Set(games.filter((game) => game.ranked === false).map((game) => game._id));
-  const seats = await Players.find({}, { fields: { userId: 1, gameId: 1 } }).fetchAsync();
+  // A seat a cut-off join left (`joining`) never played.
+  const seats = await Players.find(IN_GAME, { fields: { userId: 1, gameId: 1 } }).fetchAsync();
   // The name each account has now, so a renamed player's row follows them.
   const users = await Meteor.users
     .find({}, { fields: { 'profile.name': 1, 'profile.robotShape': 1, emails: 1 } })

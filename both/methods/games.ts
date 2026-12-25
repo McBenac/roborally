@@ -328,7 +328,8 @@ export async function removePlayerAsync(
   await game.chatAsync(chatLine);
   // A game that is over keeps its winner, whoever leaves it afterwards.
   if (!running) return;
-  if ((await Players.find({ gameId }).countAsync()) === 0) {
+  // A seat a cut-off join left (`joining`) is nobody, and goes with the game's other rows.
+  if ((await Players.find({ gameId, ...IN_GAME }).countAsync()) === 0) {
     console.log('Nobody left in the game.');
     // Ended first: its rows cannot go from under a live phase.
     await endAfterLeaveAsync(gameId);

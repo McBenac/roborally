@@ -555,3 +555,57 @@ describe('a seat a cut-off join left in a game that has started since', () => {
     expect(await Players.find({ gameId, joining: { $exists: false } }).countAsync()).toBe(placed);
   });
 });
+
+describe('a join that cannot answer for its seat', () => {
+  it('is refused while another join for the same account still checks the seat', async () => {
+    await ensureIndexesAsync();
+    const { gameId } = await lobby();
+    const user = await loginAs();
+    const insert = Players.insertAsync.bind(Players);
+    // The other join's seat lands between this join's read and its insert.
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      await insert(doc);
+      return insert(doc);
+    });
+
+    await expect(joinGameAsync(gameId, user)).rejects.toMatchObject({
+      error: 409,
+      reason: 'You are already joining this game.',
+    });
+    expect(await Players.find({ gameId, userId: user._id }).countAsync()).toBe(1);
+  });
+
+  it('answers as seated when the other join has already placed the seat', async () => {
+    await ensureIndexesAsync();
+    const { gameId } = await lobby();
+    const user = await loginAs();
+    const insert = Players.insertAsync.bind(Players);
+    vi.spyOn(Players, 'insertAsync').mockImplementationOnce(async (doc) => {
+      const seated = { ...doc };
+      delete seated.joining;
+      await insert(seated);
+      return insert(doc);
+    });
+
+    await expect(joinGameAsync(gameId, user)).resolves.toBe(true);
+  });
+
+  it('is refused, and leaves no rows, when its seat goes before the check lets it in', async () => {
+    const { gameId } = await lobby();
+    const user = await loginAs();
+    const lines = await Chat.find({ gameId }).countAsync();
+    const update = Players.updateAsync.bind(Players);
+    vi.spyOn(Players, 'updateAsync').mockImplementation(async (selector, modifier) => {
+      if (modifier?.$unset?.joining) await Players.removeAsync(selector);
+      return update(selector, modifier);
+    });
+
+    await expect(joinGameAsync(gameId, user)).rejects.toMatchObject({
+      error: 409,
+      reason: 'You no longer have a seat in this game.',
+    });
+    expect(await Players.find({ gameId, userId: user._id }).countAsync()).toBe(0);
+    expect(await Cards.find({ gameId, userId: user._id }).countAsync()).toBe(0);
+    expect(await Chat.find({ gameId }).countAsync()).toBe(lines);
+  });
+});

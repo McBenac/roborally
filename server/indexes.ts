@@ -3,6 +3,18 @@
 import { Cards } from '../collections/cards.ts';
 import { Players } from '../collections/players.ts';
 
+// Mongo's refusal of an index that existing rows break, as the driver throws it. Any other
+// failure (a missing right, a lost connection) is logged as it came, without the advice to
+// remove rows.
+function isDuplicateKey(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+}
+
+function warnNotCreated(what: string, error: unknown, advice: string) {
+  const cause = `${what} not created: ${(error as Error).message}.`;
+  console.warn(isDuplicateKey(error) ? `${cause} ${advice}` : cause);
+}
+
 export async function ensureIndexesAsync() {
   // One seat per account and game. Two joins for the same account at once would otherwise
   // both write a seat, and the account would play two robots; with the index the second
@@ -12,9 +24,10 @@ export async function ensureIndexesAsync() {
   try {
     await Players.createIndexAsync({ gameId: 1, userId: 1 }, { unique: true });
   } catch (error) {
-    console.warn(
-      `Unique index on players (gameId, userId) not created: ${(error as Error).message}. ` +
-        'Remove the second player row of each account seated twice in a game and restart.'
+    warnNotCreated(
+      'Unique index on players (gameId, userId)',
+      error,
+      'Remove the second player row of each account seated twice in a game and restart.'
     );
   }
   // One cards row per seat. A join and the deal write it as an upsert on `playerId`
@@ -23,9 +36,10 @@ export async function ensureIndexesAsync() {
   try {
     await Cards.createIndexAsync({ playerId: 1 }, { unique: true });
   } catch (error) {
-    console.warn(
-      `Unique index on cards (playerId) not created: ${(error as Error).message}. ` +
-        'Remove the second cards row of each seat that has two and restart.'
+    warnNotCreated(
+      'Unique index on cards (playerId)',
+      error,
+      'Remove the second cards row of each seat that has two and restart.'
     );
   }
 }

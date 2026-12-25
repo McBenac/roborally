@@ -51,6 +51,18 @@ describe('ensureIndexesAsync', () => {
     await expect(ensureIndexesAsync()).resolves.toBeUndefined();
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('players'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Remove the second player row'));
+  });
+
+  it('gives no advice to remove rows when the index fails for another reason', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(Players, 'createIndexAsync').mockRejectedValueOnce(new Error('not authorized'));
+
+    await expect(ensureIndexesAsync()).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith(
+      'Unique index on players (gameId, userId) not created: not authorized.'
+    );
   });
 
   it('warns about the cards rows too, and still makes the players index', async () => {
@@ -85,15 +97,23 @@ describe('ensureIndexesAsync', () => {
 });
 
 describe('two joins for the same account at once', () => {
-  it('seat it once, and both answer as a join does', async () => {
+  // The second insert is refused while the first join still checks its seat; that join
+  // answers for the seat, and the second says it is already under way.
+  it('seat it once, and only the join that wrote the seat answers for it', async () => {
     await ensureIndexesAsync();
     await loginAs();
     const gameId = await call('createGame', { name: 'twice' });
     const user = await loginAs();
 
-    await expect(
-      Promise.all([joinGameAsync(gameId, user), joinGameAsync(gameId, user)])
-    ).resolves.toEqual([true, true]);
+    const [first, second] = await Promise.allSettled([
+      joinGameAsync(gameId, user),
+      joinGameAsync(gameId, user),
+    ]);
+    expect(first).toEqual({ status: 'fulfilled', value: true });
+    expect(second).toMatchObject({
+      status: 'rejected',
+      reason: { error: 409, reason: 'You are already joining this game.' },
+    });
 
     expect(await Players.find({ gameId, userId: user._id }).countAsync()).toBe(1);
     expect(await Cards.find({ gameId, userId: user._id }).countAsync()).toBe(1);

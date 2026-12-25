@@ -321,9 +321,10 @@ const schema = {
   // deal and the winner check; `activePlayersAsync`, `livingPlayersAsync` and
   // `playersOnBoardAsync`, and so the turn; `owingCountAsync` and the force-submit in
   // both/cardlogic.ts, and so who is waited for; and `handOnAsync` in both/methods/games.ts,
-  // and so who owns the game. Seat counts, removals and the segment snapshot still find it,
-  // as does every other plain `Players.find`. The join clears it, and so does the start that
-  // places the seat.
+  // and so who owns the game; and the ranking in server/highscores.ts. Seat counts, removals
+  // and the segment snapshot still find it, as does every other plain `Players.find`. The join
+  // clears it, and so does the start that places the seat. A request for a seat in a started
+  // game, and its answer, remove one left there (`dropCutOffSeatsAsync`).
   joining: Optional(Boolean),
   //
   // 0..3, set when the game starts and on respawn.

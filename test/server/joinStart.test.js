@@ -17,7 +17,8 @@ import { Cards } from '../../collections/cards.ts';
 import { Chat } from '../../collections/chat.ts';
 import { Decks } from '../../collections/deck.ts';
 import { Games } from '../../collections/games.ts';
-import { Player, Players } from '../../collections/players.ts';
+import { JoinRequests } from '../../collections/joinRequests.ts';
+import { newPlayerDoc, Player, Players } from '../../collections/players.ts';
 import { ensureIndexesAsync } from '../../server/indexes.ts';
 
 const call = (name, ...args) => Meteor.callAsync(name, ...args);
@@ -481,5 +482,76 @@ describe('a join beside the removal of the game', () => {
     expect(await Players.find({ gameId }).countAsync()).toBe(0);
     expect(await Cards.find({ gameId }).countAsync()).toBe(0);
     expect(await Chat.find({ gameId }).countAsync()).toBe(0);
+  });
+});
+
+describe('a seat a cut-off join left in a game that has started since', () => {
+  // A started game of the owner and one player, with room for one more, and the seat of a
+  // join that wrote its rows after the start's claim and was cut off before its last check.
+  async function startedWithCutOffSeat() {
+    const { owner, gameId } = await lobby({ maxPlayers: 3 });
+    await loginAs(owner._id);
+    await call('startGame', { gameId });
+    const cutOff = await loginAs();
+    const game = await Games.findOneAsync(gameId);
+    const playerId = await Players.insertAsync({
+      ...newPlayerDoc(gameId, cutOff._id, 'cut', game.boardName),
+      joining: true,
+    });
+    await Cards.insertAsync({ gameId, playerId, userId: cutOff._id });
+    return { owner, gameId, cutOff, playerId };
+  }
+
+  it('does not keep its account from asking for a seat, and goes with its cards row', async () => {
+    const { gameId, cutOff, playerId } = await startedWithCutOffSeat();
+    await loginAs(cutOff._id);
+
+    await call('requestJoin', { gameId });
+
+    expect(await Players.findOneAsync(playerId)).toBeUndefined();
+    expect(await Cards.find({ playerId }).countAsync()).toBe(0);
+    expect(await JoinRequests.find({ gameId, userId: cutOff._id }).countAsync()).toBe(1);
+  });
+
+  it('does not count as a taken seat for another guest', async () => {
+    const { gameId } = await startedWithCutOffSeat();
+    const guest = await loginAs();
+
+    await call('requestJoin', { gameId });
+
+    expect(await JoinRequests.find({ gameId, userId: guest._id }).countAsync()).toBe(1);
+    expect(await Players.find({ gameId }).countAsync()).toBe(2);
+  });
+
+  it('does not keep the owner from letting a guest in', async () => {
+    const { owner, gameId } = await startedWithCutOffSeat();
+    const guest = await loginAs();
+    await call('requestJoin', { gameId });
+    // Another cut-off join after the request: the answer reads the seats again.
+    const game = await Games.findOneAsync(gameId);
+    await Players.insertAsync({
+      ...newPlayerDoc(gameId, 'someone', 'late', game.boardName),
+      joining: true,
+    });
+    await loginAs(owner._id);
+
+    await call('answerJoinRequest', {
+      gameId,
+      userId: guest._id,
+      approve: true,
+      stopRequests: false,
+    });
+
+    expect(await Players.find({ gameId, joining: true }).countAsync()).toBe(0);
+  });
+
+  it('leaves a seat the start placed', async () => {
+    const { gameId } = await startedWithCutOffSeat();
+    const placed = await Players.find({ gameId, joining: { $exists: false } }).countAsync();
+    await loginAs();
+
+    await call('requestJoin', { gameId });
+
+    expect(await Players.find({ gameId, joining: { $exists: false } }).countAsync()).toBe(placed);
   });
 });

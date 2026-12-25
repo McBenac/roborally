@@ -724,6 +724,19 @@ function requireRunning(game: Game) {
   if (!BoardBox.hasBoard(game.boardName)) throw new Meteor.Error(409, 'Board not available');
 }
 
+// The seats a join cut off before its last check left in a game that has started since
+// (`joining`, see `takeSeatAsync`). None of them is in the game or will be: the start placed
+// every seat it read and cleared `joining` on it, and a join after the start's claim gives
+// its seat back. Left there, such a seat would count as taken and keep its account from
+// asking for one, so the request and its answer take it away first, with its cards row. A
+// seat with a start point is one the start placed, and stays.
+async function dropCutOffSeatsAsync(gameId: string) {
+  const cutOff = { gameId, joining: true, start: { $exists: false } };
+  for (const { _id } of await Players.find(cutOff, { fields: { _id: 1 } }).fetchAsync()) {
+    if (await Players.removeAsync({ ...cutOff, _id })) await Cards.removeAsync({ playerId: _id });
+  }
+}
+
 // The seat rule of both/seats.ts over the game's rows as they are now.
 async function seatsAsync(game: Game) {
   const limit = seatLimit(game, game.board());
@@ -753,6 +766,7 @@ export const requestJoin = createMethod({
     const game = await Games.findOneAsync(gameId);
     if (!game) throw new Meteor.Error(404, 'Game id not found!');
     requireRunning(game);
+    await dropCutOffSeatsAsync(gameId);
 
     if (await Players.findOneAsync({ gameId, userId: user._id })) {
       throw new Meteor.Error(403, 'You already have a seat in this game.');
@@ -825,6 +839,7 @@ export const answerJoinRequest = createMethod({
       throw new Meteor.Error(403, 'Only the owner can answer a join request.');
     }
     requireRunning(game);
+    await dropCutOffSeatsAsync(gameId);
     const _id = joinRequestId(gameId, userId);
     const request = await JoinRequests.findOneAsync(_id);
     if (request?.status !== JOIN_REQUEST_STATUS.PENDING) {

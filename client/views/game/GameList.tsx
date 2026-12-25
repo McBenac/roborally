@@ -55,9 +55,10 @@ export function GameList() {
   const isLoading = useSubscribe('games');
   const openGames = useFind(() => Games.find(OPEN, { sort: { submitted: -1 } }));
   const activeGames = useFind(() => Games.find(ACTIVE, { sort: { submitted: -1 } }));
-  // The feed adds every game that ends while the list is open, so the list keeps to ten.
+  // The feed adds every game that ends while the list is open, so the list keeps to ten. Two
+  // games that ended in the same millisecond go by `_id`, so every browser cuts at the same one.
   const endedGames = useFind(() =>
-    Games.find({ winner: { $exists: true } }, { sort: { stopped: -1 }, limit: 10 })
+    Games.find({ winner: { $exists: true } }, { sort: { stopped: -1, _id: 1 }, limit: 10 })
   );
 
   // Held back until the subscription lands, so an empty list is an answer rather than a

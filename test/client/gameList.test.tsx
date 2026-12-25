@@ -82,6 +82,18 @@ describe('GameList', () => {
     expect(rows('Finished games')).toEqual(Array.from({ length: 10 }, (_, i) => `done ${10 - i}`));
   });
 
+  it('cuts two games that ended at the same time by id, whatever order they arrived in', async () => {
+    for (let i = 0; i < 9; i++) {
+      await insertGame({ name: `done ${i}`, started: true, winner: 'ann', stopped: 100 + i });
+    }
+    await insertGame({ _id: 'b', name: 'tie b', started: true, winner: 'ann', stopped: 50 });
+    await insertGame({ _id: 'a', name: 'tie a', started: true, winner: 'ann', stopped: 50 });
+
+    renderAt(<GameList />);
+
+    expect(rows('Finished games').at(-1)).toBe('tie a');
+  });
+
   it('dates an open game and names the winner of a finished one', async () => {
     const submitted = Date.now() - 5 * 60_000;
     await insertGame({ name: 'open', started: false, submitted });
